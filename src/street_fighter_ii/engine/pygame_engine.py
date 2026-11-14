@@ -1,0 +1,220 @@
+"""Pygame implementation of the engine interface.
+
+This is the only production module that imports ``pygame``.  It owns the
+window, the software back buffer, image/font caches and the mapping from SDL
+key constants to the logical key names used by the game.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pygame
+
+from street_fighter_ii.engine.base import Color, Engine, InputEvent, Point, Rect
+from street_fighter_ii.engine.keys import (
+    KEY_BACKSPACE,
+    KEY_DOWN,
+    KEY_ENTER,
+    KEY_ESCAPE,
+    KEY_LEFT,
+    KEY_RIGHT,
+    KEY_SPACE,
+    KEY_TAB,
+    KEY_UP,
+)
+
+_KEY_TABLE = {
+    pygame.K_a: "a",
+    pygame.K_b: "b",
+    pygame.K_c: "c",
+    pygame.K_d: "d",
+    pygame.K_e: "e",
+    pygame.K_f: "f",
+    pygame.K_g: "g",
+    pygame.K_h: "h",
+    pygame.K_i: "i",
+    pygame.K_j: "j",
+    pygame.K_k: "k",
+    pygame.K_l: "l",
+    pygame.K_m: "m",
+    pygame.K_n: "n",
+    pygame.K_o: "o",
+    pygame.K_p: "p",
+    pygame.K_q: "q",
+    pygame.K_r: "r",
+    pygame.K_s: "s",
+    pygame.K_t: "t",
+    pygame.K_u: "u",
+    pygame.K_v: "v",
+    pygame.K_w: "w",
+    pygame.K_x: "x",
+    pygame.K_y: "y",
+    pygame.K_z: "z",
+    pygame.K_LEFT: KEY_LEFT,
+    pygame.K_RIGHT: KEY_RIGHT,
+    pygame.K_UP: KEY_UP,
+    pygame.K_DOWN: KEY_DOWN,
+    pygame.K_RETURN: KEY_ENTER,
+    pygame.K_KP_ENTER: KEY_ENTER,
+    pygame.K_ESCAPE: KEY_ESCAPE,
+    pygame.K_SPACE: KEY_SPACE,
+    pygame.K_BACKSPACE: KEY_BACKSPACE,
+    pygame.K_TAB: KEY_TAB,
+}
+
+
+class PygameEngine(Engine):
+    def __init__(self) -> None:
+        self.width = 384
+        self.height = 224
+        self.scale = 3
+        self._clock: pygame.time.Clock | None = None
+        self._window: pygame.Surface | None = None
+        self._buffer: pygame.Surface | None = None
+        self._images: dict[str, pygame.Surface] = {}
+        self._flipped: dict[str, pygame.Surface] = {}
+        self._fonts: dict[int, pygame.font.Font] = {}
+        self._opened = False
+
+    # -- lifecycle -----------------------------------------------------------
+    def open(self, title: str, width: int, height: int, scale: int = 3) -> None:
+        if self._opened:
+            raise RuntimeError("engine already open")
+        pygame.init()
+        self.width, self.height, self.scale = width, height, max(1, scale)
+        self._window = pygame.display.set_mode(
+            (width * self.scale, height * self.scale), pygame.RESIZABLE
+        )
+        pygame.display.set_caption(title)
+        self._buffer = pygame.Surface((width, height)).convert()
+        self._clock = pygame.time.Clock()
+        self._opened = True
+
+    def close(self) -> None:
+        if not self._opened:
+            return
+        self._images.clear()
+        self._flipped.clear()
+        self._fonts.clear()
+        pygame.quit()
+        self._opened = False
+
+    @property
+    def window(self) -> pygame.Surface:
+        if self._window is None:
+            raise RuntimeError("engine is not open")
+        return self._window
+
+    def poll_events(self) -> Sequence[InputEvent]:
+        events: list[InputEvent] = []
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                events.append(InputEvent("quit"))
+            elif event.type == pygame.KEYDOWN:
+                key = _KEY_TABLE.get(event.key)
+                if key:
+                    events.append(InputEvent("key_down", key))
+            elif event.type == pygame.KEYUP:
+                key = _KEY_TABLE.get(event.key)
+                if key:
+                    events.append(InputEvent("key_up", key))
+            elif event.type == pygame.WINDOWFOCUSLOST:
+                events.append(InputEvent("focus_lost"))
+            elif event.type == pygame.WINDOWFOCUSGAINED:
+                events.append(InputEvent("focus_gained"))
+        return events
+
+    def now(self) -> float:
+        return pygame.time.get_ticks() / 1000.0
+
+    def delay(self, seconds: float) -> None:
+        if self._clock is None:
+            raise RuntimeError("engine is not open")
+        self._clock.tick(max(1, int(round(1.0 / seconds))))
+
+    # -- assets --------------------------------------------------------------
+    def load_image(self, asset_id: str, path: str) -> None:
+        image = pygame.image.load(path).convert_alpha()
+        self._images[asset_id] = image
+        self._flipped[asset_id] = pygame.transform.flip(image, True, False)
+
+    def has_image(self, asset_id: str) -> bool:
+        return asset_id in self._images
+
+    # -- drawing -------------------------------------------------------------
+    def begin_frame(self) -> None:
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        self._buffer.fill((0, 0, 0))
+
+    def draw_image(
+        self,
+        asset_id: str,
+        source: Rect,
+        destination: Point,
+        *,
+        flip_x: bool = False,
+        alpha: int = 255,
+    ) -> None:
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        image = self._images.get(asset_id)
+        if image is None:
+            raise KeyError(f"unknown image {asset_id!r}")
+        surface = self._flipped[asset_id] if flip_x else image
+        previous_alpha = surface.get_alpha()
+        if alpha != 255:
+            surface.set_alpha(alpha)
+        self._buffer.blit(surface, destination, pygame.Rect(source))
+        if alpha != 255:
+            surface.set_alpha(previous_alpha)
+
+    def draw_rect(self, rect: Rect, color: Color, *, width: int = 0) -> None:
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        pygame.draw.rect(self._buffer, color, pygame.Rect(rect), width)
+
+    def _font(self, size: int) -> pygame.font.Font:
+        font = self._fonts.get(size)
+        if font is None:
+            font = pygame.font.Font(None, max(8, size))
+            self._fonts[size] = font
+        return font
+
+    def draw_text(
+        self,
+        text: str,
+        position: Point,
+        *,
+        size: int = 12,
+        color: Color = (255, 255, 255),
+        align: str = "left",
+    ) -> None:
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        surface = self._font(size).render(text, False, color)
+        x, y = position
+        if align == "center":
+            x -= surface.get_width() // 2
+        elif align == "right":
+            x -= surface.get_width()
+        self._buffer.blit(surface, (x, y))
+
+    def end_frame(self) -> None:
+        if self._buffer is None or self._window is None:
+            raise RuntimeError("engine is not open")
+        window_w, window_h = self._window.get_size()
+        target_h = max(1, int(self.width * window_h / window_w))
+        if target_h <= self.height:
+            scaled_w = window_w
+            scaled_h = target_h
+        else:
+            scaled_h = window_h
+            scaled_w = max(1, int(self.height * window_h / self.width))
+        scaled = pygame.transform.scale(self._buffer, (scaled_w, scaled_h))
+        self._window.fill((0, 0, 0))
+        self._window.blit(
+            scaled, ((window_w - scaled_w) // 2, (window_h - scaled_h) // 2)
+        )
+        pygame.display.flip()

@@ -1,0 +1,100 @@
+"""Engine abstraction.
+
+The simulation and the renderer speak only this interface.  ``PygameEngine`` is
+the single production module allowed to import ``pygame``; a headless engine
+implements the same surface for tests and the CPU-only smoke checks.  Swapping
+engines therefore means writing another subclass, not touching gameplay code.
+
+Data crossing the boundary is plain: asset ids (``str``), rectangles and points
+as int tuples, and normalised :class:`InputEvent` values.  Native surfaces,
+rects and event objects never leave an engine implementation.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+Color = tuple[int, int, int]
+Rect = tuple[int, int, int, int]  # x, y, width, height
+Point = tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class InputEvent:
+    """Normalised device event.
+
+    ``kind`` is one of ``quit``, ``key_down``, ``key_up``, ``focus_lost``,
+    ``focus_gained``.  ``key`` uses the logical key names from
+    :mod:`street_fighter_ii.engine.keys`.
+    """
+
+    kind: str
+    key: str = ""
+
+
+class Engine(ABC):
+    """Minimal window/input/drawing interface used by the presentation layer."""
+
+    width: int
+    height: int
+
+    # -- lifecycle -----------------------------------------------------------
+    @abstractmethod
+    def open(self, title: str, width: int, height: int, scale: int = 3) -> None: ...
+
+    @abstractmethod
+    def close(self) -> None: ...
+
+    @abstractmethod
+    def poll_events(self) -> Sequence[InputEvent]: ...
+
+    @abstractmethod
+    def now(self) -> float:
+        """Monotonic seconds; the game loop is driven entirely by this."""
+
+    @abstractmethod
+    def delay(self, seconds: float) -> None: ...
+
+    # -- assets --------------------------------------------------------------
+    @abstractmethod
+    def load_image(self, asset_id: str, path: str) -> None: ...
+
+    def has_image(self, asset_id: str) -> bool:
+        return True
+
+    # -- frame drawing -------------------------------------------------------
+    @abstractmethod
+    def begin_frame(self) -> None: ...
+
+    @abstractmethod
+    def draw_image(
+        self,
+        asset_id: str,
+        source: Rect,
+        destination: Point,
+        *,
+        flip_x: bool = False,
+        alpha: int = 255,
+    ) -> None: ...
+
+    @abstractmethod
+    def draw_rect(
+        self, rect: Rect, color: Color, *, width: int = 0
+    ) -> None:
+        """``width == 0`` fills; positive width draws an outline."""
+
+    @abstractmethod
+    def draw_text(
+        self,
+        text: str,
+        position: Point,
+        *,
+        size: int = 12,
+        color: Color = (255, 255, 255),
+        align: str = "left",
+    ) -> None: ...
+
+    @abstractmethod
+    def end_frame(self) -> None: ...
