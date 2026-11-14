@@ -81,7 +81,6 @@ class NetworkDriver:
             self.client.apply(match)
             self._last_error = self.client.error
 
-    @property
     def status(self) -> str:
         session = self.host or self.client
         if session is None:

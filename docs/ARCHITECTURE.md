@@ -182,6 +182,7 @@ Host                                          Client
 | `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD, broad phase vs brute force, role filtering |
 | `tests/test_gameplay.py` | countdown, damage, guard, fireball, jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
+| `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast
 sockets.
