@@ -273,14 +273,39 @@ class TitleScene(MenuScene):
     def render(self) -> None:
         engine = self.app.engine
         engine.begin_frame()
-        self.draw_background()
+        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), (10, 12, 18))
+        if engine.has_image("title"):
+            # The rip is a collage: keep it as a dim backdrop, not as the menu.
+            engine.draw_image(
+                "title",
+                (0, 0, 1080, 528),
+                (0, 0),
+                scale_to=(LOGICAL_WIDTH, 188),
+                alpha=60,
+            )
+        engine.draw_rect((40, 18, LOGICAL_WIDTH - 80, 46), (12, 14, 22))
+        engine.draw_text(
+            "STREET FIGHTER II",
+            (LOGICAL_WIDTH // 2, 22),
+            size=30,
+            color=YELLOW,
+            align="center",
+        )
+        engine.draw_text(
+            "Ryu vs Ken · recriação em PyGame",
+            (LOGICAL_WIDTH // 2, 46),
+            size=12,
+            color=WHITE,
+            align="center",
+        )
+        engine.draw_rect((56, 88, LOGICAL_WIDTH - 112, 104), (12, 14, 22))
         for index, option in enumerate(self.options):
             colour = YELLOW if index == self.index else WHITE
-            prefix = "> " if index == self.index else "  "
+            prefix = "> " if index == self.index else "   "
             engine.draw_text(
                 prefix + option,
-                (LOGICAL_WIDTH // 2, 158 + index * 16),
-                size=14,
+                (LOGICAL_WIDTH // 2, 96 + index * 22),
+                size=16,
                 color=colour,
                 align="center",
             )

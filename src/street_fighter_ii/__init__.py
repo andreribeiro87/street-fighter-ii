@@ -83,8 +83,7 @@ def run_headless(args: argparse.Namespace) -> int:
     )
     limit = args.ticks or 60 * 60
     for _ in range(limit):
-        first, second = driver.inputs(match)
-        match.step(first, second)
+        driver.advance(match)
         if match.phase is Phase.MATCH_OVER:
             break
     print(

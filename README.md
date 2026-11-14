@@ -1,3 +1,228 @@
-# street-fighter-ii
+# Street Fighter II — Ryu vs Ken (PyGame recreation)
 
-empty for now
+A playable recreation of Street Fighter II's core duel — Ryu against Ken on Ken's
+harbour stage — built for a software-engineering assignment. The point of the
+project is not ROM accuracy: it is a **pattern-driven, engine-independent
+simulation** with an optional CPU opponent and two-player LAN play over real UDP
+multicast.
+
+| Title | Character select |
+| --- | --- |
+| ![Title](docs/images/title.png) | ![Select](docs/images/select.png) |
+
+| Fight | Collision debug (`F1`) |
+| --- | --- |
+| ![Fight](docs/images/fight.png) | ![Debug](docs/images/fight-debug.png) |
+
+## Quick start
+
+```bash
+uv sync                      # pygame-ce + msgspec, Python 3.15
+uv run street-fighter-ii     # or: .venv/bin/python -m street_fighter_ii  (see note)
+```
+
+The package has no `__main__.py`; run it through the console script, or:
+
+```bash
+.venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main())"
+```
+
+### Command line
+
+| Flag | Meaning |
+| --- | --- |
+| `--mode cpu\|local\|network` | starting mode (menus can change it) |
+| `--difficulty facil\|normal\|dificil` | CPU reaction time and aggression |
+| `--scale N` | window scale (logical canvas is 384×224) |
+| `--debug` | start with collision boxes visible (F1 toggles in game) |
+| `--group / --port / --interface` | multicast settings |
+| `--name` | player name in LAN lobbies |
+| `--headless [--ticks N]` | run CPU vs CPU without a window (smoke test) |
+
+### Controls
+
+| Action | Player 1 | Player 2 (local mode) |
+| --- | --- | --- |
+| Move / jump / crouch | `W A S D` | arrow keys |
+| Light / medium / heavy punch | `Z X C` | `J K L` |
+| Light / medium / heavy kick | `V B N` | `U I O` |
+| System | `Esc` menu · `P` pause · `F1` collision boxes | |
+
+### Moves
+
+| Move | Input | Ryu | Ken |
+| --- | --- | --- | --- |
+| Hadouken (fireball) | `↓ ↘ →` + any punch | stronger, slower | weaker, faster |
+| Shoryuken (dragon punch) | `→ ↓ ↘` + any punch | one-hit knockdown | stronger, longer leap |
+| Tatsumaki (hurricane kick) | `↓ ↙ ←` + any kick | knocks down | more hits |
+| Throw | close, `←/→` + medium/heavy punch or kick | ✓ | ✓ |
+
+Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
+crouching guard stops low attacks but loses to jump-ins. Specials chip a little
+health through guard. Best of three rounds, 99-second timer.
+
+## Game modes
+
+* **1 jogador (CPU)** — a small scripted CPU controller. Difficulty only changes
+  reaction delay, decision cadence, guard and special frequency; it never alters
+  damage or reads future input.
+* **2 jogadores (same keyboard)** — two controllers, one machine.
+* **Multicast LAN** — host/client over a real multicast group, with automatic
+  peer discovery (see below).
+
+## How the code is organised
+
+```
+src/street_fighter_ii/
+  core/        engine-independent primitives (input, FSM, commands, observer, services)
+  engine/      abstraction + pygame implementation + headless engine + game loop
+  collision/   hull, broad phase, GJK, SAT, swept SAT (CCD), collision world
+  controllers/ keyboard and CPU controllers (both emit InputFrames)
+  game/        assets, moves, fighter states, match rules, rendering, scenes
+  network/     protocol, multicast transport, discovery, host/client sessions, lobby
+tools/         author-time asset pipeline and smoke tests (never imported at runtime)
+tests/         unittest suite (headless, no Pygame needed for the core)
+```
+
+`PygameEngine` is the only production module that imports `pygame`. Everything
+else exchanges plain data: asset ids, integer rects, `InputFrame` masks and
+domain events. Adding another engine means implementing `Engine` — not touching
+gameplay.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the pattern map, FSM
+diagrams, collision details and network protocol.
+
+## Patterns and where they actually appear
+
+| Pattern | Role |
+| --- | --- |
+| **Command** | Input is interpreted into `MoveCommand` / `JumpCommand` / `AttackCommand` objects with an `execute(fighter)` method and a small queued buffer. Keyboard, CPU and network all produce the same commands. |
+| **Flyweight** | `Animation`, `Move`, hull/normal caches and state handlers are shared immutable data; fighters only hold timers and references. |
+| **Observer** | `EventBus` publishes `MatchEvent`s (`hit`, `blocked`, `round_over`, …) after the tick is resolved; the HUD/debug views subscribe and cannot influence combat. |
+| **Prototype** | `RoundPrototype` is cloned for every round reset; `MatchSnapshot` / `FighterSnapshot` are value copies used by replays and the network. |
+| **Singleton** | `Services` owns the engine and asset catalogue for the running application, with explicit `reset()` for tests. Fighters and matches are never singletons. |
+| **State** | `StateMachine` with an explicit transition table drives every fighter (`grounded`, `air`, `attack`, `hitstun`, `knockdown`, `getup`, `dizzy`, `ko`, `victory`), plus the app scenes and the match phases. |
+| **Double Buffer** | The whole frame is drawn into the 384×224 software back buffer, then scaled and presented once. |
+| **Game Loop** | Fixed 60 Hz accumulator with bounded catch-up; rendering never advances combat. |
+| **Update** | Every actor/component has `update()` advancing exactly one tick. |
+| **Subclass Sandbox** | Fighter behaviours are built on `Fighter` helpers (`play`, `start_jump`, `set_timer`, `emit`) and state classes override `enter/update/exit` only. |
+| **Component** | `Motion`, `Health`, `AnimationPlayer` compose the fighter; no ECS framework. |
+| **Event queue** | Native engine events are normalised and drained every frame; a bounded queue feeds the lobby/session at tick boundaries. |
+| **Service Locator** | `Services.instance()` resolves the engine/assets for scenes; simulation code receives dependencies explicitly. |
+
+## Collision pipeline
+
+Combat uses **authored convex regions**, not sprite silhouettes: pushboxes keep
+bodies apart, hurtboxes receive hits (two convex pieces per stance — a
+decomposition, not one hull over the whole body), and attack boxes exist only
+during a move's active frames.
+
+1. **Convex hull** (`collision/hull.py`) — monotone chain at load time, CCW
+   winding, cached normals; degenerate input is rejected.
+2. **Broad phase** (`collision/broadphase.py`) — sweep-and-prune over *swept*
+   AABBs, filtered by role (attack/hurt, push/push, projectile/hurt, …).
+3. **GJK** (`collision/gjk.py`) — non-overlapping distance with witness points,
+   bounded iterations; used for range admission and debug output.
+4. **SAT** (`collision/sat.py`) — authoritative overlap, contact normal and
+   penetration, including touching and containment.
+5. **CCD** (`collision/ccd.py`) — swept SAT over each pair's translation, so a
+   fast limb or fireball cannot tunnel through a hurtbox between ticks.
+
+`tools/render_preview.py` and `F1` draw the live boxes. The suite cross-checks
+GJK distance against an independent polygon-distance implementation and the broad
+phase against brute force.
+
+## LAN multiplayer (multicast)
+
+Both peers join a UDP multicast group. **The host is authoritative**: it runs the
+simulation; the client sends inputs and renders snapshots.
+
+* **Discovery** — every instance announces `name`, session id, rules fingerprint
+  and port a few times per second. The lobby lists compatible peers; incompatible
+  builds are marked instead of being offered.
+* **Handshake** — `Join` → `JoinAck` → `Ready` → `Start(start_tick, delay)`.
+* **Time sync** — four-timestamp `Ping`/`Pong` gives RTT and a clock offset; the
+  start is scheduled against a future host tick.
+* **Input delay** — three ticks by default. Host and client label inputs with the
+  tick they apply to; the client estimates the host tick from snapshots and
+  resends the same input for three consecutive ticks so a lost datagram is
+  usually covered.
+* **Snapshots** — the host broadcasts the full match state every two ticks; the
+  client restores it each tick and never invents damage.
+* **Loss/disconnect** — missing remote input holds movement/guard but never
+  replays attack edges; silence for five seconds ends the session cleanly.
+* **Bounds** — packets are capped at 1200 bytes, decoded as typed msgspec
+  MessagePack, and rejected on version/session mismatch. No pickle.
+
+Run two instances on the same machine (Keychain may ask once about the local
+network):
+
+```bash
+uv run street-fighter-ii --interface 192.168.1.10
+uv run street-fighter-ii --interface 192.168.1.10
+```
+
+Pick *Multijogador na rede local* in both, then Enter on the other player. On a
+network that blocks multicast, the lobby stays empty; pass `--interface` with the
+LAN address, and allow the app through the firewall.
+
+## Asset pipeline
+
+The supplied sheets are irregular rips (irregular cells, opaque per-cell
+backgrounds in several shades, edition duplicates). Original files stay
+untouched; derived data is produced by the tools and committed:
+
+1. `tools/inspect_sheet.py` — profiles the sheet, splits animation bands and
+   writes frame rectangles to `assets/frames/*.json`.
+2. `tools/preview_animations.py` — renders the curated table for visual review.
+3. `assets/animations.json` — hand-curated mapping from game animations to sheet
+   bands, with per-frame tick durations (both fighters, 30 animations each).
+4. `tools/prepare_sprites.py` — flood-fills only the *border-connected* per-cell
+   background and writes `assets/generated/*-sprites.png` with transparency.
+5. `tools/compose_stage.py` — composes Ken's stage backdrop and dock floor from
+   the layer rip into `assets/generated/ken-stage.png`.
+
+Re-run all of it with:
+
+```bash
+python tools/inspect_sheet.py assets/sprites/08-ryu.png build/sheets
+python tools/prepare_sprites.py
+python tools/compose_stage.py
+python tools/preview_animations.py assets/animations.json build/preview
+```
+
+Artwork is Capcom's, supplied with the assignment for educational use; the
+MIT licence applies to this code only.
+
+## Verification
+
+```bash
+.venv/bin/python -m unittest discover -s tests -t .   # 66 tests
+.venv/bin/ruff check src tests tools
+.venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
+.venv/bin/python tools/network_smoke.py --interface <lan-address>
+```
+
+Last run on this machine:
+
+* `66 tests` — OK (collision geometry, movement, guard, specials, KO/round flow,
+  snapshots, determinism, CPU legality, protocol, discovery, session scheduling).
+* `ruff check` — all checks passed; `ruff format --check` — clean.
+* Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
+* Real multicast loopback smoke: `handshake=ok`, snapshots received, packet
+  counters moving.
+
+A two-*machine* LAN session was not available here; the protocol was exercised
+over real multicast sockets on this host (two sockets in one process) plus an
+in-memory transport for deterministic tests. Expect to verify firewall/multicast
+behaviour on the target network.
+
+## Limitations
+
+* Ryu and Ken only; no super moves, bonus stages, endings, arcade ladder or
+  sound (none was supplied).
+* Frame data and hitboxes are authored recreation values, not extracted ROM
+  data; animation-to-band mapping is curated from the sheets and may not match
+  every arcade frame.
+* Trusted-LAN multiplayer: no authentication or encryption, one client per host,
+  three-tick input delay, snapshot interpolation rather than rollback.

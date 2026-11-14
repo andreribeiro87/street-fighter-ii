@@ -1,0 +1,186 @@
+# Architecture
+
+Ryu vs Ken is split into four layers that only depend downwards:
+
+```
+        ┌─────────────────────────────────────────────┐
+        │  game/  scenes · match · fighter · render    │  gameplay + presentation
+        ├─────────────────────────────────────────────┤
+        │  controllers/  keyboard · cpu                │  produces InputFrames
+        ├─────────────────────────────────────────────┤
+        │  core/  fixed · input · command · FSM · ...  │  engine-independent rules
+        ├─────────────────────────────────────────────┤
+        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing
+        ├─────────────────────────────────────────────┤
+        │  collision/  hull · SAT · GJK · CCD          │  geometry
+        └─────────────────────────────────────────────┘
+```
+
+`network/` wraps the game (sessions call `Match.step` on the host), and `tools/`
+is author-time only.
+
+## Why it is engine-independent
+
+`PygameEngine` is the only production module importing `pygame`. The boundary
+(`engine/base.py`) exposes:
+
+```python
+open / close / poll_events / now / delay
+load_image / begin_frame / draw_image / draw_rect / draw_ellipse / draw_text / end_frame
+```
+
+Everything crossing it is plain data: asset-id strings, integer rectangles,
+`(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect` or SDL event
+leaves an engine. `HeadlessEngine` implements the same interface for tests,
+CI and the CPU-only smoke run, so the entire game (minus pixels) is testable
+without a display.
+
+The simulation contracts are also small:
+
+```python
+Match.step(first: InputFrame, second: InputFrame) -> list[MatchEvent]
+Match.snapshot() -> MatchSnapshot            # msgspec Struct, network-safe
+Match.restore(snapshot)                      # used by client + replay
+Controller.choose_input(observation) -> InputFrame
+```
+
+## Fixed-step loop
+
+`GameLoop` accumulates real time and runs whole `1/60 s` ticks, capped at five
+catch-up ticks (a stalled machine slows down rather than skipping combat
+windows). Rendering happens once per frame and never advances gameplay.
+
+Per tick, `Match.step` runs:
+
+1. `fighter.begin_tick(input)` — sanitise mask, append facing-independent
+   direction sample, remember previous pose (for CCD).
+2. `fighter.interpret()` — button edges → `Command` objects in a small buffer.
+3. `fighter.update()` — one command executes, the FSM advances, animation and
+   motion integrate, facing updates.
+4. `_resolve_collisions()` — rebuild colliders, broad phase, role filtering,
+   push separation, hit resolution (same-time contacts collected before
+   applying damage).
+5. `_update_projectiles()` and round checks.
+6. Observer events are published after resolution.
+
+## Patterns → code
+
+| Pattern | File(s) | Notes |
+| --- | --- | --- |
+| Command | `core/command.py` | `MoveCommand`, `JumpCommand`, `AttackCommand`, `CommandBuffer` |
+| Flyweight | `game/data.py`, `game/moves.py` | immutable `Animation`/`Move` shared by both fighters |
+| Observer | `core/observer.py` | `EventBus` + `MatchEvent`; `Match.publish` after resolution |
+| Prototype | `game/match.py` | `RoundPrototype.clone()`, snapshot/restore value copies |
+| Singleton | `core/services.py` | one `Services` per app, `reset()` for tests |
+| State | `core/state.py`, `game/states.py`, `game/app.py` | fighter FSM + scene FSM; explicit transition tables |
+| Double Buffer | `engine/pygame_engine.py` | 384×224 back buffer scaled and presented once |
+| Game Loop | `engine/loop.py` | fixed timestep + bounded catch-up |
+| Update | actors/components | `Fighter.update`, `Motion.integrate`, `AnimationPlayer.tick` |
+| Subclass Sandbox | `game/fighter.py`, `game/states.py` | states use `play/start_jump/set_timer/emit` |
+| Component | `game/components.py` | `Motion`, `Health`, `AnimationPlayer` |
+| Event queue | `engine/base.py`, `game/app.py` | normalised input events drained per frame |
+| Service Locator | `core/services.py` | engine/assets resolution at scene level |
+
+## Fighter FSM
+
+```mermaid
+stateDiagram-v2
+    [*] --> grounded
+    grounded --> attack: button / special motion
+    grounded --> air: jump
+    grounded --> hitstun: hit / block
+    grounded --> dizzy: dizzy threshold (after stun)
+    grounded --> ko: health reaches 0
+    grounded --> victory: round won
+    air --> attack: air normal
+    air --> grounded: landing
+    air --> hitstun: anti-air hit
+    attack --> grounded: recovery ends
+    attack --> air: air move ends
+    attack --> hitstun: attacker got hit
+    hitstun --> grounded: stun ends
+    hitstun --> knockdown: knockdown attack
+    hitstun --> dizzy: dizzy threshold
+    hitstun --> ko: health reaches 0
+    knockdown --> getup: timer
+    getup --> grounded: timer
+    dizzy --> grounded: timer
+    ko --> [*]
+    victory --> [*]
+```
+
+`states.TRANSITIONS` is enforced by `StateMachine.transition`; an illegal change
+raises instead of corrupting animation or timers.
+
+Match phases: `countdown → fighting → round_over → (next round | match_over)`.
+
+## Collision pipeline
+
+* **Authored geometry** — local shapes are `(x, y)` point tuples with the origin
+  at the feet, `+x` forward and `+y` up. The fighter mirrors them by facing and
+  translates by pose, which keeps data small and readable.
+* **Hull** — monotone chain (CCW, no collinear points, area check) runs at load;
+  normals and AABBs are cached on the immutable `Polygon`.
+* **Broad phase** — sweep-and-prune over swept AABBs (`aabb_swept`), then role
+  filtering (`attack/hurt`, `projectile/hurt`, `projectile/projectile`,
+  `push/push`). With two fighters and a few projectiles this beats a tree.
+* **SAT** — minimum-overlap axis over both polygons' normals, normal oriented
+  from A to B, contact point via support. Touching counts as contact with zero
+  penetration; containment is handled because every axis is tested.
+* **GJK** — bounded-iteration distance with a simplex closest-point routine,
+  barycentric witness points and a convergence flag. Used for range admission
+  and debug; a non-converged result is reported, never treated as a miss.
+* **CCD** — swept SAT intersects the per-axis overlap intervals over the tick's
+  relative translation and returns the earliest time of impact. A shape change
+  between ticks is covered by testing the new pose immediately.
+
+The test suite cross-checks GJK against an independent segment-edge distance and
+the broad phase against brute-force pair enumeration.
+
+## Input and specials
+
+`InputFrame` is one integer mask (`Button` flags). Edges are derived from
+consecutive frames by the fighter, so replays and the network cannot inject an
+extra press. Movement samples are stored as absolute numpad directions and
+mirrored by facing; `detect_special` matches `QCF`, `DP` and `QCB` backwards
+through the collapsed history, with Shoryuken checked before Hadouken because
+their patterns overlap.
+
+## Network
+
+```
+Host                                          Client
+ │  Discovery (multicast, every 0.5 s)          │
+ │◄────────────── Join(fp, name) ───────────────│
+ │────────────── JoinAck(slot, fp) ────────────►│
+ │◄────────────── Ready ────────────────────────│
+ │────────────── Start(tick, delay) ───────────►│
+ │                                              │
+ │  InputBatch(tick → mask) ◄───────────────────│   target = estimate + delay
+ │  Snapshot(state) ───────────────────────────►│   restore + render
+ │  Ping/Pong (clock offset, RTT) ◄────────────►│
+```
+
+* The host runs the only simulation; the client renders snapshots (every two
+  ticks) and cannot decide hits.
+* Inputs are labelled with the tick they apply to. The host delays its own input
+  by the same three ticks and schedules remote input into a tick-indexed map.
+* A missing input holds movement/guard but strips attack bits, so a lost datagram
+  cannot replay a punch; five seconds of silence ends the session.
+* Discovery carries a rules fingerprint; incompatible peers are listed as such
+  instead of being joinable. Only the lower peer id initiates a join, which makes
+  the host election deterministic.
+* All traffic is bounded (1200 bytes), typed (msgspec MessagePack) and validated
+  on version/session before touching state.
+
+## Testing map
+
+| Suite | Covers |
+| --- | --- |
+| `tests/test_core.py` | input sanitising, edges, motion both facings, FSM guards, observer, commands |
+| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD, broad phase vs brute force, role filtering |
+| `tests/test_gameplay.py` | countdown, damage, guard, fireball, jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
+| `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
+
+`tools/network_smoke.py` complements the in-memory tests with real multicast
+sockets.

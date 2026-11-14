@@ -21,7 +21,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from street_fighter_ii.controllers.cpu import CpuController
 from street_fighter_ii.engine.pygame_engine import PygameEngine
-from street_fighter_ii.game.app import App, AppConfig, FightScene, TitleScene
+from street_fighter_ii.game.app import (
+    App,
+    AppConfig,
+    CharacterSelectScene,
+    FightScene,
+    TitleScene,
+)
 from street_fighter_ii.game.assets import AssetCatalogue
 from street_fighter_ii.game.match import Match
 from street_fighter_ii.game.render import MatchRenderer
@@ -41,6 +47,13 @@ def main() -> None:
     app._apply_pending()
     app.scene.render()
     engine.capture_frame(str(output / "title.png"))
+
+    CharacterSelectScene(app).render()
+    engine.capture_frame(str(output / "select.png"))
+
+    select = CharacterSelectScene(app)
+    select.render()
+    engine.capture_frame(str(output / "select.png"))
 
     match = Match(characters["ryu"], characters["ken"])
     driver = (CpuController("normal", seed=3), CpuController("normal", seed=4))
