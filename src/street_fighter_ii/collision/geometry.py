@@ -60,9 +60,7 @@ def aabb_of(points: tuple[Point, ...]) -> AABB:
 
 
 def aabb_overlap(a: AABB, b: AABB) -> bool:
-    return not (
-        a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
-    )
+    return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
 
 def aabb_expand(box: AABB, amount: float) -> AABB:
@@ -88,9 +86,7 @@ def point_segment_distance(point: Point, start: Point, end: Point) -> float:
     return length(sub(point, closest))
 
 
-def segment_segment_distance(
-    a0: Point, a1: Point, b0: Point, b1: Point
-) -> float:
+def segment_segment_distance(a0: Point, a1: Point, b0: Point, b1: Point) -> float:
     """Minimum distance between two closed segments (2D)."""
     # Proper intersection means distance 0.
     if _segments_intersect(a0, a1, b0, b1):
@@ -124,15 +120,12 @@ def _segments_intersect(a0: Point, a1: Point, b0: Point, b1: Point) -> bool:
     ):
         return True
     # Collinear touching cases.
-    if abs(o1) <= EPSILON and _on_segment(a0, a1, b0):
-        return True
-    if abs(o2) <= EPSILON and _on_segment(a0, a1, b1):
-        return True
-    if abs(o3) <= EPSILON and _on_segment(b0, b1, a0):
-        return True
-    if abs(o4) <= EPSILON and _on_segment(b0, b1, a1):
-        return True
-    return False
+    return (
+        (abs(o1) <= EPSILON and _on_segment(a0, a1, b0))
+        or (abs(o2) <= EPSILON and _on_segment(a0, a1, b1))
+        or (abs(o3) <= EPSILON and _on_segment(b0, b1, a0))
+        or (abs(o4) <= EPSILON and _on_segment(b0, b1, a1))
+    )
 
 
 def point_in_convex(points: tuple[Point, ...], point: Point) -> bool:
@@ -158,7 +151,9 @@ def shape_area(points: tuple[Point, ...]) -> float:
     return abs(total) * 0.5
 
 
-def polygon_distance_reference(first: tuple[Point, ...], second: tuple[Point, ...]) -> float:
+def polygon_distance_reference(
+    first: tuple[Point, ...], second: tuple[Point, ...]
+) -> float:
     """Independent reference distance used to cross-check GJK in tests.
 
     If the polygons overlap the distance is zero; otherwise it is the minimum
@@ -173,7 +168,9 @@ def polygon_distance_reference(first: tuple[Point, ...], second: tuple[Point, ..
         end = first[(index + 1) % len(first)]
         for other_index, other_start in enumerate(second):
             other_end = second[(other_index + 1) % len(second)]
-            best = min(best, segment_segment_distance(start, end, other_start, other_end))
+            best = min(
+                best, segment_segment_distance(start, end, other_start, other_end)
+            )
     # Also cover full containment without edge contact (SAT would catch it, but
     # keep a defensive fallback for degenerate input in tests).
     return best

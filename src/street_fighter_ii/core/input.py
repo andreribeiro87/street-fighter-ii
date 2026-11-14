@@ -55,16 +55,16 @@ class InputFrame(msgspec.Struct, frozen=True):
     def held(self, buttons: Button) -> bool:
         return bool(self.mask & buttons)
 
-    def pressed(self, previous: "InputFrame", buttons: Button) -> bool:
+    def pressed(self, previous: InputFrame, buttons: Button) -> bool:
         return bool(self.mask & buttons) and not bool(previous.mask & buttons)
 
-    def released(self, previous: "InputFrame", buttons: Button) -> bool:
+    def released(self, previous: InputFrame, buttons: Button) -> bool:
         return bool(previous.mask & buttons) and not bool(self.mask & buttons)
 
-    def with_bits(self, buttons: Button) -> "InputFrame":
+    def with_bits(self, buttons: Button) -> InputFrame:
         return InputFrame(self.mask | int(buttons))
 
-    def without_bits(self, buttons: Button) -> "InputFrame":
+    def without_bits(self, buttons: Button) -> InputFrame:
         return InputFrame(self.mask & ~int(buttons))
 
 

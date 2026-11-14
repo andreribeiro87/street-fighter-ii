@@ -35,9 +35,10 @@ def convex_hull(points: list[Point] | tuple[Point, ...]) -> tuple[Point, ...]:
     def build(sequence: list[Point]) -> list[Point]:
         chain: list[Point] = []
         for point in sequence:
-            while len(chain) >= 2 and cross(
-                sub(chain[-1], chain[-2]), sub(point, chain[-2])
-            ) <= EPSILON:
+            while (
+                len(chain) >= 2
+                and cross(sub(chain[-1], chain[-2]), sub(point, chain[-2])) <= EPSILON
+            ):
                 chain.pop()
             chain.append(point)
         return chain
@@ -61,7 +62,7 @@ class Polygon:
     bounds: AABB
 
     @classmethod
-    def from_points(cls, points: list[Point] | tuple[Point, ...]) -> "Polygon":
+    def from_points(cls, points: list[Point] | tuple[Point, ...]) -> Polygon:
         hull = convex_hull(points)
         normals = tuple(
             normalize(perpendicular(sub(hull[(i + 1) % len(hull)], hull[i])))
@@ -70,19 +71,24 @@ class Polygon:
         return cls(hull, normals, aabb_of(hull))
 
     @classmethod
-    def box(cls, x: float, y: float, width: float, height: float) -> "Polygon":
+    def box(cls, x: float, y: float, width: float, height: float) -> Polygon:
         return cls.from_points(
             [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
         )
 
-    def translated(self, dx: float, dy: float) -> "Polygon":
+    def translated(self, dx: float, dy: float) -> Polygon:
         return Polygon(
             tuple((x + dx, y + dy) for x, y in self.points),
             self.normals,
-            (self.bounds[0] + dx, self.bounds[1] + dy, self.bounds[2] + dx, self.bounds[3] + dy),
+            (
+                self.bounds[0] + dx,
+                self.bounds[1] + dy,
+                self.bounds[2] + dx,
+                self.bounds[3] + dy,
+            ),
         )
 
-    def mirrored(self) -> "Polygon":
+    def mirrored(self) -> Polygon:
         """Mirror across the vertical axis (used for facing swaps)."""
         mirrored = tuple((-x, y) for x, y in self.points)
         # Mirroring reverses winding; rebuild so normals stay outward-facing.

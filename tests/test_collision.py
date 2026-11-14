@@ -171,7 +171,9 @@ class BroadPhaseTests(unittest.TestCase):
         for index in range(40):
             x = random.uniform(0, 100)
             y = random.uniform(0, 100)
-            boxes.append((index, (x, y, x + random.uniform(1, 12), y + random.uniform(1, 12))))
+            boxes.append(
+                (index, (x, y, x + random.uniform(1, 12), y + random.uniform(1, 12)))
+            )
         found = {candidate.key() for candidate in sweep_and_prune(boxes)}
         expected = set()
         for i, first in enumerate(boxes):

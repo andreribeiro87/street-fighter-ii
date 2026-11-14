@@ -1,0 +1,289 @@
+"""Host/client network session on top of the multicast transport.
+
+The host is the only authority: it runs the match, schedules both players'
+inputs a few ticks ahead and broadcasts snapshots.  The client never invents
+damage; it sends inputs for a *future host tick* and renders the snapshots it
+receives.  Clock offset is estimated with four-timestamp ping/pong exchanges so
+input labels stay aligned even when the two machines' monotonic clocks differ.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+
+import msgspec
+
+from street_fighter_ii.core.fixed import SUBPIXEL
+from street_fighter_ii.core.input import NEUTRAL_FRAME, InputFrame, sanitize_mask
+from street_fighter_ii.game.match import Match, MatchSnapshot, Phase
+from street_fighter_ii.game.rules import (
+    INPUT_DELAY_TICKS,
+    PEER_TIMEOUT,
+    SNAPSHOT_INTERVAL_TICKS,
+)
+from street_fighter_ii.network import protocol
+from street_fighter_ii.network.transport import MulticastTransport, TransportError
+
+
+def _decode_snapshot(payload: bytes) -> MatchSnapshot:
+    return msgspec.msgpack.decode(payload, type=MatchSnapshot)
+
+
+class SessionBase:
+    def __init__(
+        self,
+        transport: MulticastTransport,
+        session_id: str,
+        peer_id: str,
+        name: str,
+    ) -> None:
+        self.transport = transport
+        self.session_id = session_id
+        self.peer_id = peer_id
+        self.name = name
+        self.clock_offset = 0.0  # host_time - local_time
+        self.rtt = 0.0
+        self.last_peer_activity = time.monotonic()
+        self.packets_in = 0
+        self.packets_out = 0
+        self.stale_inputs = 0
+        self.disconnected = False
+        self.error = ""
+
+    # -- plumbing ------------------------------------------------------------
+    def _send(self, message: protocol.Message) -> None:
+        message.session = self.session_id
+        message.sender = self.peer_id
+        try:
+            self.transport.send(protocol.encode(message))
+            self.packets_out += 1
+        except (TransportError, ValueError) as error:
+            self.error = str(error)
+
+    def _incoming(self) -> list[protocol.Message]:
+        messages: list[protocol.Message] = []
+        for packet in self.transport.receive():
+            try:
+                message = protocol.decode(packet)
+            except ValueError, TypeError, msgspec.DecodeError:
+                continue
+            if message.sender == self.peer_id:
+                continue
+            if message.session != self.session_id:
+                continue
+            messages.append(message)
+            self.packets_in += 1
+            self.last_peer_activity = time.monotonic()
+        if time.monotonic() - self.last_peer_activity > PEER_TIMEOUT:
+            self.disconnected = True
+        return messages
+
+    @property
+    def status(self) -> str:
+        if self.disconnected:
+            return "ligação perdida"
+        if self.error:
+            return self.error
+        return f"RTT {self.rtt * 1000:.0f} ms · pacotes {self.packets_in}/{self.packets_out}"
+
+
+class HostSession(SessionBase):
+    """Authoritative side: owns the match and the input schedule."""
+
+    def __init__(
+        self,
+        transport: MulticastTransport,
+        match: Match,
+        peer_id: str,
+        name: str,
+        client_peer: str,
+        input_delay: int = INPUT_DELAY_TICKS,
+    ) -> None:
+        super().__init__(transport, f"sf2-{uuid.uuid4().hex[:8]}", peer_id, name)
+        self.match = match
+        self.client_peer = client_peer
+        self.input_delay = input_delay
+        self.remote_inputs: dict[int, int] = {}
+        self.local_inputs: dict[int, int] = {}
+        self.last_remote_mask = 0
+        self._last_snapshot_tick = 0
+        self._started = False
+
+    # -- handshake -----------------------------------------------------------
+    def start(self) -> None:
+        self._send(
+            protocol.Start(
+                start_tick=self.match.tick + 60,
+                input_delay=self.input_delay,
+                first_character=self.match.fighters[0].character.key,
+                second_character=self.match.fighters[1].character.key,
+            )
+        )
+        self._started = True
+
+    def poll(self) -> None:
+        for message in self._incoming():
+            if isinstance(message, protocol.InputBatch):
+                for tick, mask in zip(message.ticks, message.masks, strict=False):
+                    if tick >= self.match.tick:
+                        self.remote_inputs.setdefault(tick, sanitize_mask(mask))
+            elif isinstance(message, protocol.Ping):
+                self._send(
+                    protocol.Pong(
+                        sequence=message.sequence,
+                        client_time=message.client_time,
+                        host_time=time.monotonic(),
+                        host_tick=self.match.tick,
+                    )
+                )
+            elif isinstance(message, protocol.Leave):
+                self.disconnected = True
+            elif isinstance(message, protocol.Rematch):
+                self.match.reset()
+
+    # -- simulation ----------------------------------------------------------
+    def schedule_local(self, input_frame: InputFrame) -> None:
+        self.local_inputs[self.match.tick + self.input_delay] = input_frame.mask
+
+    def inputs(self) -> tuple[InputFrame, InputFrame]:
+        tick = self.match.tick
+        local_mask = self.local_inputs.pop(tick, NEUTRAL_FRAME.mask)
+        remote_mask = self.remote_inputs.pop(tick, None)
+        if remote_mask is None:
+            self.stale_inputs += 1
+            # Hold movement/guard briefly, but never replay attack buttons.
+            remote_mask = self.last_remote_mask & ~0x3F0
+        else:
+            self.last_remote_mask = remote_mask
+        return InputFrame(local_mask), InputFrame(remote_mask)
+
+    def tick(self) -> None:
+        self.poll()
+        first, second = self.inputs()
+        self.match.step(first, second)
+        if self.match.tick - self._last_snapshot_tick >= SNAPSHOT_INTERVAL_TICKS:
+            self._last_snapshot_tick = self.match.tick
+            payload = msgspec.msgpack.encode(self.match.snapshot())
+            self._send(protocol.Snapshot(tick=self.match.tick, state=payload))
+        for stale in [
+            tick for tick in self.local_inputs if tick < self.match.tick - 30
+        ]:
+            del self.local_inputs[stale]
+        for stale in [
+            tick for tick in self.remote_inputs if tick < self.match.tick - 30
+        ]:
+            del self.remote_inputs[stale]
+
+    @property
+    def simulates(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        try:
+            self._send(protocol.Leave(reason="host saiu"))
+        finally:
+            self.transport.close()
+
+
+class ClientSession(SessionBase):
+    """Replica side: sends inputs ahead and renders authoritative snapshots."""
+
+    def __init__(
+        self,
+        transport: MulticastTransport,
+        peer_id: str,
+        name: str,
+        session_id: str,
+        host_peer: str,
+    ) -> None:
+        super().__init__(transport, session_id, peer_id, name)
+        self.host_peer = host_peer
+        self.host_tick = 0
+        self.host_tick_at_snapshot = 0
+        self.snapshot_received_at = 0.0
+        self.last_snapshot: MatchSnapshot | None = None
+        self.input_delay = INPUT_DELAY_TICKS
+        self.pending_ping: dict[int, float] = {}
+        self.next_ping_sequence = 1
+        self.running = False
+
+    def join(self, fingerprint: str) -> None:
+        self._send(protocol.Join(fingerprint=fingerprint, name=self.name))
+
+    def _estimated_host_tick(self) -> int:
+        if self.host_tick_at_snapshot == 0:
+            return 0
+        elapsed = int((time.monotonic() - self.snapshot_received_at) * 60)
+        return self.host_tick_at_snapshot + elapsed
+
+    def poll(self) -> None:
+        for message in self._incoming():
+            if isinstance(message, protocol.JoinAck):
+                self._send(protocol.Ready())
+            elif isinstance(message, protocol.Start):
+                self.input_delay = message.input_delay
+                self.host_tick = message.start_tick
+                self.running = True
+            elif isinstance(message, protocol.Snapshot):
+                try:
+                    snapshot = _decode_snapshot(message.state)
+                except ValueError, TypeError, msgspec.DecodeError:
+                    continue
+                self.last_snapshot = snapshot
+                self.host_tick_at_snapshot = snapshot.tick
+                self.snapshot_received_at = time.monotonic()
+            elif isinstance(message, protocol.Pong):
+                now = time.monotonic()
+                if message.client_time in self.pending_ping:
+                    self.pending_ping.pop(message.client_time, None)
+                    self.rtt = max(0.0, now - message.client_time)
+                    self.clock_offset = (message.host_time - now) + self.rtt / 2
+            elif isinstance(message, protocol.Leave):
+                self.disconnected = True
+
+    def send_input(self, input_frame: InputFrame) -> None:
+        host_tick = self._estimated_host_tick()
+        if host_tick <= 0:
+            return
+        target = host_tick + self.input_delay + 1
+        ticks = tuple(range(target, target + 3))
+        masks = (input_frame.mask,) * 3
+        self._send(protocol.InputBatch(ticks=ticks, masks=masks))
+
+    def tick_ping(self) -> None:
+        now = time.monotonic()
+        sequence = self.next_ping_sequence
+        self.next_ping_sequence += 1
+        self.pending_ping[now] = sequence
+        self._send(
+            protocol.Ping(sequence=sequence, client_time=now, host_tick=self.host_tick)
+        )
+        if len(self.pending_ping) > 8:
+            oldest = min(self.pending_ping)
+            self.pending_ping.pop(oldest, None)
+
+    def apply(self, match: Match) -> None:
+        self.poll()
+        if self.last_snapshot is not None:
+            match.restore(self.last_snapshot)
+            if match.phase is Phase.MATCH_OVER:
+                self.running = False
+
+    @property
+    def simulates(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        try:
+            self._send(protocol.Leave(reason="cliente saiu"))
+        finally:
+            self.transport.close()
+
+
+def encode_snapshot(snapshot: MatchSnapshot) -> bytes:
+    return msgspec.msgpack.encode(snapshot)
+
+
+def fighter_positions(snapshot: MatchSnapshot) -> tuple[int, int]:
+    return (snapshot.fighters[0].x // SUBPIXEL, snapshot.fighters[1].x // SUBPIXEL)

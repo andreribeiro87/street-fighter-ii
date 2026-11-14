@@ -54,7 +54,11 @@ def overlap(
 
     # Orient the normal from A towards B so callers can push in one direction.
     direction = sub(polygon_b.center, polygon_a.center)
-    normal = best_axis if dot(direction, best_axis) >= 0.0 else (-best_axis[0], -best_axis[1])
+    normal = (
+        best_axis
+        if dot(direction, best_axis) >= 0.0
+        else (-best_axis[0], -best_axis[1])
+    )
 
     # A support point on B along the normal is a reasonable contact location.
     support = polygon_b.support(normal)

@@ -1,0 +1,495 @@
+"""Application shell: scenes, menu flow and match presentation.
+
+The app is a thin coordinator over the engine abstraction and the simulation.
+Scenes implement ``handle_event`` / ``tick`` / ``render``; the game loop calls
+``tick`` at a fixed rate and ``render`` once per frame.  Menu copy is Portuguese,
+in-game arcade callouts (ROUND/FIGHT/K.O.) stay as they appear in the original.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from street_fighter_ii.controllers.base import (
+    Controller,
+    FighterView,
+    KeyboardController,
+    KeyboardState,
+    Observation,
+)
+from street_fighter_ii.controllers.cpu import CpuController
+from street_fighter_ii.engine.base import Engine, InputEvent
+from street_fighter_ii.engine.loop import GameLoop
+from street_fighter_ii.game.assets import AssetCatalogue
+from street_fighter_ii.game.match import Match, Phase
+from street_fighter_ii.game.render import MatchRenderer
+from street_fighter_ii.game.rules import (
+    DEFAULT_MULTICAST_GROUP,
+    DEFAULT_MULTICAST_PORT,
+    LOGICAL_HEIGHT,
+    LOGICAL_WIDTH,
+    TICKS_PER_SECOND,
+    TITLE,
+)
+
+WHITE = (240, 240, 240)
+YELLOW = (255, 222, 60)
+GREY = (150, 150, 160)
+DARK = (16, 16, 22)
+
+
+@dataclass
+class AppConfig:
+    mode: str = "cpu"  # cpu | local | network
+    difficulty: str = "normal"
+    scale: int = 3
+    debug: bool = False
+    group: str = DEFAULT_MULTICAST_GROUP
+    port: int = DEFAULT_MULTICAST_PORT
+    interface: str = ""
+    player_name: str = ""
+
+
+def observe(match: Match, index: int) -> Observation:
+    own = match.fighters[index]
+    opponent = match.fighters[1 - index]
+    return Observation(
+        own=FighterView(
+            x=own.motion.x,
+            height=own.motion.height,
+            health=own.health.current,
+            state=own.fsm.current_name,
+            facing=own.facing,
+            move_id=own.move.id if own.move else "",
+            crouching=own.crouching,
+        ),
+        opponent=FighterView(
+            x=opponent.motion.x,
+            height=opponent.motion.height,
+            health=opponent.health.current,
+            state=opponent.fsm.current_name,
+            facing=opponent.facing,
+            move_id=opponent.move.id if opponent.move else "",
+            crouching=opponent.crouching,
+        ),
+        distance=abs(opponent.motion.x - own.motion.x) // 256,
+        tick=match.tick,
+        phase=match.phase.value,
+    )
+
+
+class MatchDriver(Protocol):
+    """Something that advances a match: local controllers or a network session."""
+
+    simulates: bool
+
+    def advance(self, match: Match) -> None: ...
+
+    def status(self) -> str: ...
+
+    def close(self) -> None: ...
+
+
+class LocalDriver:
+    """Keyboard (and optionally CPU) controllers for an offline match."""
+
+    simulates = True
+
+    def __init__(self, first: Controller, second: Controller) -> None:
+        self.controllers = (first, second)
+
+    def advance(self, match: Match) -> None:
+        first = self.controllers[0].choose_input(observe(match, 0))
+        second = self.controllers[1].choose_input(observe(match, 1))
+        match.step(first, second)
+
+    def status(self) -> str:
+        return ""
+
+    def close(self) -> None:
+        pass
+
+
+class Scene:
+    def __init__(self, app: App) -> None:
+        self.app = app
+
+    def enter(self) -> None:
+        pass
+
+    def exit(self) -> None:
+        pass
+
+    def handle_event(self, event: InputEvent) -> None:
+        pass
+
+    def tick(self) -> None:
+        pass
+
+    def render(self) -> None:
+        pass
+
+
+class App:
+    def __init__(
+        self, engine: Engine, assets: AssetCatalogue, config: AppConfig
+    ) -> None:
+        self.engine = engine
+        self.assets = assets
+        self.config = config
+        self.scene: Scene | None = None
+        self.running = True
+        self.focused = True
+        self._pending_scene: Scene | None = None
+        self.loop = GameLoop(
+            engine,
+            TICKS_PER_SECOND,
+            update=self._update,
+            render=self._render,
+        )
+
+    # -- scene management ----------------------------------------------------
+    def set_scene(self, scene: Scene) -> None:
+        self._pending_scene = scene
+
+    def _apply_pending(self) -> None:
+        if self._pending_scene is None:
+            return
+        if self.scene is not None:
+            self.scene.exit()
+        self.scene = self._pending_scene
+        self._pending_scene = None
+        self.scene.enter()
+
+    # -- loop callbacks ------------------------------------------------------
+    def _update(self) -> bool:
+        self._apply_pending()
+        if self.scene is not None:
+            self.scene.tick()
+        return self.running
+
+    def _render(self) -> None:
+        for event in self.engine.poll_events():
+            self._handle_event(event)
+        self._apply_pending()
+        if self.scene is not None:
+            self.scene.render()
+
+    def _handle_event(self, event: InputEvent) -> None:
+        if event.kind == "quit":
+            self.running = False
+            return
+        if event.kind == "focus_lost":
+            self.focused = False
+        elif event.kind == "focus_gained":
+            self.focused = True
+        if self.scene is not None:
+            self.scene.handle_event(event)
+
+    def run(self, max_ticks: int | None = None) -> int:
+        self.set_scene(TitleScene(self))
+        self._apply_pending()
+        try:
+            return self.loop.run(max_ticks=max_ticks)
+        finally:
+            if isinstance(self.scene, FightScene):
+                self.scene.exit()
+
+
+# -- scenes -------------------------------------------------------------------
+class MenuScene(Scene):
+    def __init__(self, app: App) -> None:
+        super().__init__(app)
+        self.index = 0
+        self.options: list[str] = []
+
+    def move(self, delta: int) -> None:
+        if not self.options:
+            return
+        self.index = (self.index + delta) % len(self.options)
+
+    def handle_event(self, event: InputEvent) -> None:
+        if event.kind != "key_down":
+            return
+        if event.key in {"w", "up"}:
+            self.move(-1)
+        elif event.key in {"s", "down"}:
+            self.move(1)
+        elif event.key in {"enter", "space"}:
+            self.activate(self.index)
+
+    def activate(self, index: int) -> None:
+        pass
+
+    def render(self) -> None:
+        engine = self.app.engine
+        engine.begin_frame()
+        self.draw_background()
+        for index, option in enumerate(self.options):
+            colour = YELLOW if index == self.index else WHITE
+            prefix = "> " if index == self.index else "  "
+            engine.draw_text(
+                prefix + option,
+                (LOGICAL_WIDTH // 2, 150 + index * 22),
+                size=16,
+                color=colour,
+                align="center",
+            )
+        engine.end_frame()
+
+    def draw_background(self) -> None:
+        engine = self.app.engine
+        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), DARK)
+        if engine.has_image("title"):
+            engine.draw_image(
+                "title", (0, 0, 1080, 528), (0, 8), scale_to=(LOGICAL_WIDTH, 188)
+            )
+
+
+class TitleScene(MenuScene):
+    def __init__(self, app: App) -> None:
+        super().__init__(app)
+        self.options = [
+            "1 jogador (CPU)",
+            "2 jogadores (mesmo teclado)",
+            "Multijogador na rede local",
+            "Sair",
+        ]
+
+    def activate(self, index: int) -> None:
+        config = self.app.config
+        if index == 3:
+            self.app.running = False
+            return
+        if index == 2:
+            from street_fighter_ii.network.lobby import LobbyScene
+
+            self.app.set_scene(LobbyScene(self.app))
+            return
+        config.mode = "cpu" if index == 0 else "local"
+        self.app.set_scene(CharacterSelectScene(self.app))
+
+    def render(self) -> None:
+        engine = self.app.engine
+        engine.begin_frame()
+        self.draw_background()
+        for index, option in enumerate(self.options):
+            colour = YELLOW if index == self.index else WHITE
+            prefix = "> " if index == self.index else "  "
+            engine.draw_text(
+                prefix + option,
+                (LOGICAL_WIDTH // 2, 158 + index * 16),
+                size=14,
+                color=colour,
+                align="center",
+            )
+        engine.draw_text(
+            "W/S ou setas para escolher · Enter para confirmar",
+            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
+            size=10,
+            color=GREY,
+            align="center",
+        )
+        engine.end_frame()
+
+
+class CharacterSelectScene(Scene):
+    def __init__(self, app: App) -> None:
+        super().__init__(app)
+        self.pick = 0
+        self.keys = list(self.app.assets.characters.keys())
+
+    def handle_event(self, event: InputEvent) -> None:
+        if event.kind != "key_down":
+            return
+        if event.key in {"a", "left"}:
+            self.pick = (self.pick - 1) % len(self.keys)
+        elif event.key in {"d", "right"}:
+            self.pick = (self.pick + 1) % len(self.keys)
+        elif event.key in {"enter", "space"}:
+            self.start_fight(self.keys[self.pick])
+        elif event.key == "escape":
+            self.app.set_scene(TitleScene(self.app))
+
+    def start_fight(self, first_key: str) -> None:
+        characters = self.app.assets.characters
+        second_key = "ken" if first_key == "ryu" else "ryu"
+        self.app.set_scene(
+            FightScene(self.app, characters[first_key], characters[second_key])
+        )
+
+    def render(self) -> None:
+        engine = self.app.engine
+        engine.begin_frame()
+        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), (28, 32, 48))
+        engine.draw_text(
+            "Escolhe o teu lutador",
+            (LOGICAL_WIDTH // 2, 14),
+            size=18,
+            color=YELLOW,
+            align="center",
+        )
+        portrait_y = 48
+        for index, key in enumerate(self.keys):
+            character = self.app.assets.characters[key]
+            x = 60 + index * 170
+            selected = index == self.pick
+            box = (x - 8, portrait_y - 6, 140, 140)
+            engine.draw_rect(
+                box, YELLOW if selected else (70, 74, 92), width=2 if selected else 1
+            )
+            engine.draw_image(
+                character.portrait.image,
+                character.portrait.source,
+                (x, portrait_y),
+                scale_to=(128, 112),
+            )
+            engine.draw_text(
+                character.name,
+                (x + 60, portrait_y + 116),
+                size=16,
+                color=WHITE if selected else GREY,
+                align="center",
+            )
+        engine.draw_text(
+            "A/D ou setas · Enter para começar · Esc para voltar",
+            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
+            size=10,
+            color=GREY,
+            align="center",
+        )
+        engine.end_frame()
+
+
+class FightScene(Scene):
+    def __init__(
+        self,
+        app: App,
+        first,
+        second,
+        *,
+        driver: MatchDriver | None = None,
+        role: str = "local",
+        match: Match | None = None,
+    ) -> None:
+        super().__init__(app)
+        self.keyboard = KeyboardState()
+        self.match = match or Match(first, second)
+        self.role = role
+        self.driver: MatchDriver = driver or self._build_local_driver()
+        self.renderer = MatchRenderer(app.engine, app.assets, debug=app.config.debug)
+        self.paused = False
+        self.show_debug = app.config.debug
+        self.status = ""
+
+    def _build_local_driver(self) -> MatchDriver:
+        config = self.app.config
+        first: Controller = KeyboardController(self.keyboard, 0)
+        if config.mode == "cpu":
+            second: Controller = CpuController(
+                difficulty=config.difficulty, seed=self.match.seed
+            )
+        else:
+            second = KeyboardController(self.keyboard, 1)
+        return LocalDriver(first, second)
+
+    def enter(self) -> None:
+        pass
+
+    def exit(self) -> None:
+        self.driver.close()
+
+    def handle_event(self, event: InputEvent) -> None:
+        if event.kind == "focus_lost" and self.app.config.mode != "network":
+            self.paused = True
+        elif event.kind == "focus_gained":
+            self.paused = False
+        if event.kind != "key_down":
+            self.keyboard.handle(event)
+            return
+        self.keyboard.handle(event)
+        if event.key == "escape":
+            from street_fighter_ii.network.lobby import LobbyScene
+
+            if self.role == "network":
+                self.driver.close()
+                self.app.set_scene(LobbyScene(self.app))
+            else:
+                self.app.set_scene(TitleScene(self.app))
+        elif event.key == "f1":
+            self.show_debug = not self.show_debug
+            self.renderer.debug = self.show_debug
+        elif event.key == "p" and self.app.config.mode != "network":
+            self.paused = not self.paused
+
+    def tick(self) -> None:
+        if self.paused:
+            self.keyboard.consume_latch()
+            return
+        self.driver.advance(self.match)
+        self.keyboard.consume_latch()
+        self.status = self.driver.status()
+        if self.match.phase is Phase.MATCH_OVER and self.match.phase_timer <= 0:
+            self.app.set_scene(ResultsScene(self.app, self.match, self.role))
+
+    def render(self) -> None:
+        self.renderer.render(self.match, paused=self.paused, message=self.status)
+
+
+class ResultsScene(Scene):
+    def __init__(self, app: App, match: Match, role: str) -> None:
+        super().__init__(app)
+        self.match = match
+        self.role = role
+
+    def handle_event(self, event: InputEvent) -> None:
+        if event.kind == "key_down" and event.key in {"enter", "space", "escape"}:
+            if self.role == "network":
+                from street_fighter_ii.network.lobby import LobbyScene
+
+                self.app.set_scene(LobbyScene(self.app))
+            else:
+                self.app.set_scene(TitleScene(self.app))
+
+    def render(self) -> None:
+        engine = self.app.engine
+        engine.begin_frame()
+        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), DARK)
+        winner = self.match.winner
+        if winner >= 0:
+            name = self.match.fighters[winner].name
+            engine.draw_text(
+                f"{name} vence!",
+                (LOGICAL_WIDTH // 2, 84),
+                size=28,
+                color=YELLOW,
+                align="center",
+            )
+        else:
+            engine.draw_text(
+                "Empate",
+                (LOGICAL_WIDTH // 2, 84),
+                size=28,
+                color=YELLOW,
+                align="center",
+            )
+        engine.draw_text(
+            f"Rounds: {self.match.wins[0]} - {self.match.wins[1]}",
+            (LOGICAL_WIDTH // 2, 122),
+            size=16,
+            color=WHITE,
+            align="center",
+        )
+        engine.draw_text(
+            "Enter para voltar ao menu",
+            (LOGICAL_WIDTH // 2, 168),
+            size=12,
+            color=GREY,
+            align="center",
+        )
+        engine.end_frame()
+
+
+def default_title() -> str:
+    return TITLE

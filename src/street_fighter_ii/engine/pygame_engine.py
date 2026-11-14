@@ -74,6 +74,7 @@ class PygameEngine(Engine):
         self._buffer: pygame.Surface | None = None
         self._images: dict[str, pygame.Surface] = {}
         self._flipped: dict[str, pygame.Surface] = {}
+        self._scaled: dict[tuple[str, int, int, bool], pygame.Surface] = {}
         self._fonts: dict[int, pygame.font.Font] = {}
         self._opened = False
 
@@ -131,7 +132,7 @@ class PygameEngine(Engine):
     def delay(self, seconds: float) -> None:
         if self._clock is None:
             raise RuntimeError("engine is not open")
-        self._clock.tick(max(1, int(round(1.0 / seconds))))
+        self._clock.tick(max(1, round(1.0 / seconds)))
 
     # -- assets --------------------------------------------------------------
     def load_image(self, asset_id: str, path: str) -> None:
@@ -156,17 +157,45 @@ class PygameEngine(Engine):
         *,
         flip_x: bool = False,
         alpha: int = 255,
+        scale_to: tuple[int, int] | None = None,
     ) -> None:
         if self._buffer is None:
             raise RuntimeError("engine is not open")
         image = self._images.get(asset_id)
         if image is None:
             raise KeyError(f"unknown image {asset_id!r}")
-        surface = self._flipped[asset_id] if flip_x else image
+        if scale_to is None:
+            if flip_x:
+                # The cached flipped sheet has mirrored pixel positions, so the
+                # source rect must be mirrored too or we blit the wrong region.
+                surface = self._flipped[asset_id]
+                area = pygame.Rect(
+                    image.get_width() - (source[0] + source[2]),
+                    source[1],
+                    source[2],
+                    source[3],
+                )
+            else:
+                surface = image
+                area = pygame.Rect(source)
+        else:
+            key = (asset_id, source[2], scale_to[0], flip_x)
+            cached = self._scaled.get(key)
+            if cached is None or cached.get_height() != scale_to[1]:
+                crop = image.subsurface(pygame.Rect(source)).copy()
+                if flip_x:
+                    crop = pygame.transform.flip(crop, True, False)
+                cached = pygame.transform.smoothscale(crop, scale_to)
+                self._scaled[key] = cached
+            surface = cached
+            area = None
         previous_alpha = surface.get_alpha()
         if alpha != 255:
             surface.set_alpha(alpha)
-        self._buffer.blit(surface, destination, pygame.Rect(source))
+        if area is None:
+            self._buffer.blit(surface, destination)
+        else:
+            self._buffer.blit(surface, destination, area)
         if alpha != 255:
             surface.set_alpha(previous_alpha)
 
@@ -174,6 +203,11 @@ class PygameEngine(Engine):
         if self._buffer is None:
             raise RuntimeError("engine is not open")
         pygame.draw.rect(self._buffer, color, pygame.Rect(rect), width)
+
+    def draw_ellipse(self, rect: Rect, color: Color, *, filled: bool = True) -> None:
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        pygame.draw.ellipse(self._buffer, color, pygame.Rect(rect), 0 if filled else 1)
 
     def _font(self, size: int) -> pygame.font.Font:
         font = self._fonts.get(size)
@@ -200,6 +234,12 @@ class PygameEngine(Engine):
         elif align == "right":
             x -= surface.get_width()
         self._buffer.blit(surface, (x, y))
+
+    def capture_frame(self, path: str) -> None:
+        """Save the current back buffer (debug/preview helper)."""
+        if self._buffer is None:
+            raise RuntimeError("engine is not open")
+        pygame.image.save(self._buffer, path)
 
     def end_frame(self) -> None:
         if self._buffer is None or self._window is None:

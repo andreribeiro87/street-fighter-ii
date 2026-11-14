@@ -35,7 +35,9 @@ class DistanceResult:
     converged: bool
 
 
-def _support_pair(a: Polygon, b: Polygon, direction: Point) -> tuple[Point, Point, Point]:
+def _support_pair(
+    a: Polygon, b: Polygon, direction: Point
+) -> tuple[Point, Point, Point]:
     """Support point of the Minkowski difference plus its witnesses."""
     point_a = a.support(direction)
     point_b = b.support((-direction[0], -direction[1]))

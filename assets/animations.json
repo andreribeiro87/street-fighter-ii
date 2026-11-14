@@ -1,0 +1,1121 @@
+{
+ "version": 1,
+ "characters": {
+  "ryu": {
+   "name": "Ryu",
+   "sheet": "08-ryu.png",
+   "frames": "assets/frames/08-ryu.json",
+   "portrait": {
+    "band": 3,
+    "frame": 0
+   },
+   "animations": {
+    "idle": {
+     "bands": [
+      {
+       "band": 16,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      12,
+      12,
+      12
+     ],
+     "loop": true
+    },
+    "crouch": {
+     "bands": [
+      {
+       "band": 17,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    },
+    "walk_forward": {
+     "bands": [
+      {
+       "band": 19,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      8,
+      8
+     ],
+     "loop": true
+    },
+    "walk_backward": {
+     "bands": [
+      {
+       "band": 20,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      8,
+      8,
+      8
+     ],
+     "loop": true
+    },
+    "jump": {
+     "bands": [
+      {
+       "band": 41,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    },
+    "stand_lp": {
+     "bands": [
+      {
+       "band": 24,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      9
+     ],
+     "loop": false
+    },
+    "stand_mp": {
+     "bands": [
+      {
+       "band": 25,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      10
+     ],
+     "loop": false
+    },
+    "stand_hp": {
+     "bands": [
+      {
+       "band": 26,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      10
+     ],
+     "loop": false
+    },
+    "stand_lk": {
+     "bands": [
+      {
+       "band": 27,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      9
+     ],
+     "loop": false
+    },
+    "stand_mk": {
+     "bands": [
+      {
+       "band": 28,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      11
+     ],
+     "loop": false
+    },
+    "stand_hk": {
+     "bands": [
+      {
+       "band": 34,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      7,
+      14
+     ],
+     "loop": false
+    },
+    "crouch_lp": {
+     "bands": [
+      {
+       "band": 29,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      8
+     ],
+     "loop": false
+    },
+    "crouch_mp": {
+     "bands": [
+      {
+       "band": 30,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      10
+     ],
+     "loop": false
+    },
+    "crouch_hp": {
+     "bands": [
+      {
+       "band": 32,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      6,
+      12
+     ],
+     "loop": false
+    },
+    "crouch_lk": {
+     "bands": [
+      {
+       "band": 33,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      9
+     ],
+     "loop": false
+    },
+    "crouch_mk": {
+     "bands": [
+      {
+       "band": 36,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      11
+     ],
+     "loop": false
+    },
+    "crouch_hk": {
+     "bands": [
+      {
+       "band": 44,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      16
+     ],
+     "loop": false
+    },
+    "jump_lp": {
+     "bands": [
+      {
+       "band": 38,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      4,
+      10
+     ],
+     "loop": false
+    },
+    "jump_mk": {
+     "bands": [
+      {
+       "band": 37,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      12
+     ],
+     "loop": false
+    },
+    "jump_hk": {
+     "bands": [
+      {
+       "band": 40,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      6,
+      12
+     ],
+     "loop": false
+    },
+    "hadouken": {
+     "bands": [
+      {
+       "band": 49,
+       "frames": [
+        0,
+        1
+       ]
+      },
+      {
+       "band": 50,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      4,
+      14
+     ],
+     "loop": false
+    },
+    "shoryuken": {
+     "bands": [
+      {
+       "band": 48,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      3,
+      5,
+      6,
+      6,
+      10
+     ],
+     "loop": false
+    },
+    "tatsumaki": {
+     "bands": [
+      {
+       "band": 51,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      6,
+      6,
+      10
+     ],
+     "loop": false
+    },
+    "block": {
+     "bands": [
+      {
+       "band": 43,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      2,
+      8,
+      6
+     ],
+     "loop": false
+    },
+    "hit": {
+     "bands": [
+      {
+       "band": 47,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      5,
+      8
+     ],
+     "loop": false
+    },
+    "knockdown": {
+     "bands": [
+      {
+       "band": 45,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      4,
+      4,
+      6,
+      8
+     ],
+     "loop": false
+    },
+    "getup": {
+     "bands": [
+      {
+       "band": 46,
+       "frames": [
+        4,
+        3,
+        2,
+        1,
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      5,
+      5,
+      5,
+      8
+     ],
+     "loop": false
+    },
+    "win": {
+     "bands": [
+      {
+       "band": 52,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      16
+     ],
+     "loop": false
+    },
+    "dizzy": {
+     "bands": [
+      {
+       "band": 53,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      6,
+      6,
+      6
+     ],
+     "loop": true
+    },
+    "ko": {
+     "bands": [
+      {
+       "band": 45,
+       "frames": [
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    }
+   }
+  },
+  "ken": {
+   "name": "Ken",
+   "sheet": "06-ken.png",
+   "frames": "assets/frames/06-ken.json",
+   "portrait": {
+    "band": 3,
+    "frame": 0
+   },
+   "animations": {
+    "idle": {
+     "bands": [
+      {
+       "band": 10,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      12,
+      12,
+      12
+     ],
+     "loop": true
+    },
+    "crouch": {
+     "bands": [
+      {
+       "band": 11,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    },
+    "walk_forward": {
+     "bands": [
+      {
+       "band": 13,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      8,
+      8
+     ],
+     "loop": true
+    },
+    "walk_backward": {
+     "bands": [
+      {
+       "band": 14,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      8,
+      8,
+      8
+     ],
+     "loop": true
+    },
+    "jump": {
+     "bands": [
+      {
+       "band": 36,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    },
+    "stand_lp": {
+     "bands": [
+      {
+       "band": 18,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      9
+     ],
+     "loop": false
+    },
+    "stand_mp": {
+     "bands": [
+      {
+       "band": 19,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      10
+     ],
+     "loop": false
+    },
+    "stand_hp": {
+     "bands": [
+      {
+       "band": 20,
+       "frames": [
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      10
+     ],
+     "loop": false
+    },
+    "stand_lk": {
+     "bands": [
+      {
+       "band": 21,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      9
+     ],
+     "loop": false
+    },
+    "stand_mk": {
+     "bands": [
+      {
+       "band": 22,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      11
+     ],
+     "loop": false
+    },
+    "stand_hk": {
+     "bands": [
+      {
+       "band": 28,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      7,
+      14
+     ],
+     "loop": false
+    },
+    "crouch_lp": {
+     "bands": [
+      {
+       "band": 23,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      8
+     ],
+     "loop": false
+    },
+    "crouch_mp": {
+     "bands": [
+      {
+       "band": 24,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      10
+     ],
+     "loop": false
+    },
+    "crouch_hp": {
+     "bands": [
+      {
+       "band": 26,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      6,
+      12
+     ],
+     "loop": false
+    },
+    "crouch_lk": {
+     "bands": [
+      {
+       "band": 27,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      9
+     ],
+     "loop": false
+    },
+    "crouch_mk": {
+     "bands": [
+      {
+       "band": 30,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      11
+     ],
+     "loop": false
+    },
+    "crouch_hk": {
+     "bands": [
+      {
+       "band": 39,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      16
+     ],
+     "loop": false
+    },
+    "jump_lp": {
+     "bands": [
+      {
+       "band": 32,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      4,
+      10
+     ],
+     "loop": false
+    },
+    "jump_mk": {
+     "bands": [
+      {
+       "band": 31,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      12
+     ],
+     "loop": false
+    },
+    "jump_hk": {
+     "bands": [
+      {
+       "band": 35,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      6,
+      12
+     ],
+     "loop": false
+    },
+    "hadouken": {
+     "bands": [
+      {
+       "band": 44,
+       "frames": [
+        0,
+        1
+       ]
+      },
+      {
+       "band": 45,
+       "frames": [
+        0,
+        1
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      6,
+      4,
+      14
+     ],
+     "loop": false
+    },
+    "shoryuken": {
+     "bands": [
+      {
+       "band": 43,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      }
+     ],
+     "ticks": [
+      3,
+      3,
+      5,
+      6,
+      6,
+      10
+     ],
+     "loop": false
+    },
+    "tatsumaki": {
+     "bands": [
+      {
+       "band": 46,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      6,
+      6,
+      10
+     ],
+     "loop": false
+    },
+    "block": {
+     "bands": [
+      {
+       "band": 38,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      2,
+      8,
+      6
+     ],
+     "loop": false
+    },
+    "hit": {
+     "bands": [
+      {
+       "band": 42,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      5,
+      5,
+      8
+     ],
+     "loop": false
+    },
+    "knockdown": {
+     "bands": [
+      {
+       "band": 40,
+       "frames": [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      4,
+      4,
+      4,
+      6,
+      8
+     ],
+     "loop": false
+    },
+    "getup": {
+     "bands": [
+      {
+       "band": 41,
+       "frames": [
+        4,
+        3,
+        2,
+        1,
+        0
+       ]
+      }
+     ],
+     "ticks": [
+      5,
+      5,
+      5,
+      5,
+      8
+     ],
+     "loop": false
+    },
+    "win": {
+     "bands": [
+      {
+       "band": 47,
+       "frames": [
+        0,
+        1,
+        2,
+        3
+       ]
+      }
+     ],
+     "ticks": [
+      8,
+      8,
+      8,
+      16
+     ],
+     "loop": false
+    },
+    "dizzy": {
+     "bands": [
+      {
+       "band": 48,
+       "frames": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "ticks": [
+      6,
+      6,
+      6
+     ],
+     "loop": true
+    },
+    "ko": {
+     "bands": [
+      {
+       "band": 40,
+       "frames": [
+        4
+       ]
+      }
+     ],
+     "ticks": [
+      1
+     ],
+     "loop": false
+    }
+   }
+  }
+ }
+}

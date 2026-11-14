@@ -18,7 +18,11 @@ class Candidate:
     second: int
 
     def key(self) -> tuple[int, int]:
-        return (self.first, self.second) if self.first < self.second else (self.second, self.first)
+        return (
+            (self.first, self.second)
+            if self.first < self.second
+            else (self.second, self.first)
+        )
 
 
 def sweep_and_prune(boxes: list[tuple[int, AABB]]) -> list[Candidate]:

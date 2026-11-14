@@ -14,7 +14,7 @@ HALF_SUBPIXEL = SUBPIXEL >> 1
 
 def to_units(pixels: float) -> int:
     """Convert a pixel measurement to sub-pixel integer units."""
-    return int(round(pixels * SUBPIXEL))
+    return round(pixels * SUBPIXEL)
 
 
 def to_pixels(units: int) -> float:

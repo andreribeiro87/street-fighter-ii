@@ -40,7 +40,10 @@ def time_of_impact(
         upper_second = max_second
 
         if abs(speed) <= EPSILON:
-            if upper_first < lower_second - EPSILON or upper_second < lower_first - EPSILON:
+            if (
+                upper_first < lower_second - EPSILON
+                or upper_second < lower_first - EPSILON
+            ):
                 return None
             continue
 

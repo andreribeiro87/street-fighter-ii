@@ -8,7 +8,7 @@ instead of rasterising them.  A virtual clock makes the game loop deterministic:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from street_fighter_ii.engine.base import Color, Engine, InputEvent, Point, Rect
 
@@ -74,13 +74,19 @@ class HeadlessEngine(Engine):
         *,
         flip_x: bool = False,
         alpha: int = 255,
+        scale_to: tuple[int, int] | None = None,
     ) -> None:
         if asset_id not in self.images:
             raise KeyError(f"unknown image {asset_id!r}")
-        self._current.append(DrawRecord("image", (asset_id, source, destination, flip_x)))
+        self._current.append(
+            DrawRecord("image", (asset_id, source, destination, flip_x, scale_to))
+        )
 
     def draw_rect(self, rect: Rect, color: Color, *, width: int = 0) -> None:
         self._current.append(DrawRecord("rect", (rect, color, width)))
+
+    def draw_ellipse(self, rect: Rect, color: Color, *, filled: bool = True) -> None:
+        self._current.append(DrawRecord("ellipse", (rect, color, filled)))
 
     def draw_text(
         self,

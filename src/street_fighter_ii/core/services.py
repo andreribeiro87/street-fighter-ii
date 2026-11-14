@@ -19,7 +19,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 class Services:
     """Application-owned service container (Singleton)."""
 
-    _instance: "Services | None" = None
+    _instance: Services | None = None
 
     def __init__(self) -> None:
         self._engine: Engine | None = None
@@ -28,7 +28,7 @@ class Services:
 
     # -- singleton lifecycle -------------------------------------------------
     @classmethod
-    def instance(cls) -> "Services":
+    def instance(cls) -> Services:
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance
@@ -41,11 +41,11 @@ class Services:
         cls._instance = None
 
     # -- registered services -------------------------------------------------
-    def provide_engine(self, engine: "Engine") -> None:
+    def provide_engine(self, engine: Engine) -> None:
         self._engine = engine
 
     @property
-    def engine(self) -> "Engine":
+    def engine(self) -> Engine:
         if self._engine is None:
             raise LookupError("no engine registered in Services")
         return self._engine

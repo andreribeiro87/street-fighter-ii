@@ -77,13 +77,18 @@ class Engine(ABC):
         *,
         flip_x: bool = False,
         alpha: int = 255,
-    ) -> None: ...
+        scale_to: tuple[int, int] | None = None,
+    ) -> None:
+        """Draw ``source`` from an image; ``scale_to`` upscales the crop."""
 
     @abstractmethod
-    def draw_rect(
-        self, rect: Rect, color: Color, *, width: int = 0
-    ) -> None:
+    def draw_rect(self, rect: Rect, color: Color, *, width: int = 0) -> None:
         """``width == 0`` fills; positive width draws an outline."""
+
+    @abstractmethod
+    def draw_ellipse(
+        self, rect: Rect, color: Color, *, filled: bool = True
+    ) -> None: ...
 
     @abstractmethod
     def draw_text(

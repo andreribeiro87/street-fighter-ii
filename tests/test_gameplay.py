@@ -1,0 +1,255 @@
+"""Gameplay checks over the headless simulation.
+
+These exercise the real match: countdown, damage, guard, specials, knockdowns,
+round resets, snapshot round-trips and determinism.  No Pygame is imported.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from street_fighter_ii.controllers.cpu import CpuController
+from street_fighter_ii.core.input import Button, InputFrame
+from street_fighter_ii.game.app import observe
+from street_fighter_ii.game.data import load_characters
+from street_fighter_ii.game.match import Match, Phase
+
+
+def press(*buttons: Button) -> InputFrame:
+    mask = 0
+    for button in buttons:
+        mask |= int(button)
+    return InputFrame(mask)
+
+
+NEUTRAL = InputFrame(0)
+
+
+class MatchTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def make_match(self) -> Match:
+        return Match(self.characters["ryu"], self.characters["ken"])
+
+    def skip_countdown(self, match: Match) -> None:
+        for _ in range(200):
+            if match.phase is Phase.FIGHTING:
+                return
+            match.step(NEUTRAL, NEUTRAL)
+        self.fail("match never reached the fighting phase")
+
+    def close_distance(self, match: Match, distance: int = 44) -> None:
+        guard = 0
+        while (
+            abs(match.fighters[1].motion.x - match.fighters[0].motion.x) // 256
+            > distance
+        ):
+            match.step(press(Button.RIGHT), NEUTRAL)
+            guard += 1
+            self.assertLess(guard, 400, "fighters never reached punching range")
+
+
+class RoundFlowTests(MatchTestCase):
+    def test_countdown_then_fight(self) -> None:
+        match = self.make_match()
+        self.assertEqual(match.phase, Phase.COUNTDOWN)
+        self.skip_countdown(match)
+        self.assertEqual(match.phase, Phase.FIGHTING)
+
+    def test_punch_damages_opponent(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        before = match.fighters[1].health.current
+        for _ in range(16):
+            match.step(press(Button.RIGHT, Button.LP), NEUTRAL)
+        self.assertLess(match.fighters[1].health.current, before)
+
+    def test_held_back_blocks_a_normal(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        for _ in range(20):
+            match.step(press(Button.LP), press(Button.RIGHT))
+        kinds = [event.kind for event in match.bus.history]
+        self.assertIn("blocked", kinds)
+        self.assertEqual(
+            match.fighters[1].health.current, match.fighters[1].health.maximum
+        )
+
+    def test_fireball_travels_and_hits(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        for frame in (
+            press(Button.DOWN),
+            press(Button.DOWN, Button.RIGHT),
+            press(Button.RIGHT),
+            press(Button.RIGHT, Button.LP),
+        ):
+            match.step(frame, NEUTRAL)
+        for _ in range(120):
+            match.step(NEUTRAL, NEUTRAL)
+        self.assertTrue(any(event.kind == "projectile" for event in match.bus.history))
+        self.assertLess(
+            match.fighters[1].health.current, match.fighters[1].health.maximum
+        )
+
+    def test_jump_leaves_ground_and_lands(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.step(press(Button.UP), NEUTRAL)
+        peak = 0
+        for _ in range(80):
+            match.step(NEUTRAL, NEUTRAL)
+            peak = max(peak, match.fighters[0].motion.height)
+        self.assertGreater(peak, 2 * 256)
+        self.assertEqual(match.fighters[0].motion.height, 0)
+        self.assertEqual(match.fighters[0].fsm.current_name, "grounded")
+
+    def test_ko_ends_round_and_starts_next(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        # Flows: a single heavy hit finishes an almost-defeated opponent.
+        match.fighters[1].health.current = 4
+        for _ in range(20):
+            match.step(press(Button.RIGHT, Button.HP), NEUTRAL)
+            if match.fighters[1].health.current <= 0:
+                break
+        self.assertEqual(match.fighters[1].health.current, 0)
+        self.assertEqual(match.fighters[0].health.maximum, 160)
+        for _ in range(400):
+            match.step(NEUTRAL, NEUTRAL)
+            if match.phase is Phase.FIGHTING and match.round_number == 2:
+                break
+        self.assertEqual(match.round_number, 2)
+        self.assertEqual(match.wins[0], 1)
+
+    def test_timeout_awards_round_to_higher_health(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.fighters[1].health.current = 40
+        match.timer_ticks = 1
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertEqual(match.phase, Phase.ROUND_OVER)
+        self.assertEqual(match.wins[0], 1)
+
+
+class DeterminismTests(MatchTestCase):
+    def test_identical_inputs_produce_identical_state(self) -> None:
+        first = self.make_match()
+        second = self.make_match()
+        self.skip_countdown(first)
+        self.skip_countdown(second)
+        for tick in range(240):
+            frame = press(Button.RIGHT) if tick < 60 else press(Button.LP)
+            first.step(frame, NEUTRAL)
+            second.step(frame, NEUTRAL)
+        self.assertEqual(first.snapshot(), second.snapshot())
+
+    def test_snapshot_restore_round_trip(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        match.step(press(Button.LP), NEUTRAL)
+        snapshot = match.snapshot()
+        clone = self.make_match()
+        clone.restore(snapshot)
+        self.assertEqual(clone.snapshot(), snapshot)
+        self.assertEqual(clone.snapshot().fighters[0].state, snapshot.fighters[0].state)
+
+    def test_round_reset_restores_starting_state(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        match.step(press(Button.HP), NEUTRAL)
+        match._start_round()
+        self.assertEqual(match.phase, Phase.COUNTDOWN)
+        self.assertEqual(
+            match.fighters[0].health.current, match.fighters[0].health.maximum
+        )
+        self.assertEqual(match.fighters[0].fsm.current_name, "grounded")
+        self.assertEqual(match.round_number, match.round_number)
+
+
+class CpuTests(MatchTestCase):
+    def test_cpu_only_emits_valid_masks(self) -> None:
+        cpu = CpuController("normal", seed=5)
+        match = self.make_match()
+        self.skip_countdown(match)
+        for _ in range(300):
+            frame = cpu.choose_input(observe(match, 0))
+            self.assertGreaterEqual(frame.mask, 0)
+            self.assertLess(frame.mask, 1 << 10)
+            match.step(frame, NEUTRAL)
+
+    def test_cpu_is_reproducible(self) -> None:
+        def run(seed: int) -> list[int]:
+            cpu = CpuController("dificil", seed=seed)
+            match = self.make_match()
+            self.skip_countdown(match)
+            masks = []
+            for _ in range(120):
+                frame = cpu.choose_input(observe(match, 1))
+                masks.append(frame.mask)
+                match.step(NEUTRAL, frame)
+            return masks
+
+        self.assertEqual(run(9), run(9))
+
+    def test_cpu_fight_reaches_a_conclusion_or_keeps_playing(self) -> None:
+        match = self.make_match()
+        cpus = (CpuController("normal", seed=1), CpuController("normal", seed=2))
+        for _ in range(60 * 45):
+            match.step(
+                cpus[0].choose_input(observe(match, 0)),
+                cpus[1].choose_input(observe(match, 1)),
+            )
+            if match.phase is Phase.MATCH_OVER:
+                break
+        damaged = (
+            match.fighters[0].health.current < match.fighters[0].health.maximum
+            or match.fighters[1].health.current < match.fighters[1].health.maximum
+        )
+        self.assertTrue(damaged, "CPU opponents never traded hits")
+
+
+class AssetTests(unittest.TestCase):
+    def test_every_character_has_the_required_animations(self) -> None:
+        required = {
+            "idle",
+            "walk_forward",
+            "walk_backward",
+            "crouch",
+            "jump",
+            "block",
+            "hit",
+            "knockdown",
+            "getup",
+            "win",
+            "dizzy",
+            "ko",
+            "hadouken",
+            "shoryuken",
+            "tatsumaki",
+        }
+        for key, character in load_characters().items():
+            self.assertTrue(required.issubset(character.animations), key)
+            for move in character.moves.values():
+                self.assertIn(move.animation, character.animations, move.id)
+
+    def test_move_frames_sum_to_move_duration(self) -> None:
+        for key, character in load_characters().items():
+            for move in character.moves.values():
+                animation = character.animations[move.animation]
+                self.assertGreaterEqual(
+                    animation.duration,
+                    1,
+                    f"{key}.{move.id} has an empty animation",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

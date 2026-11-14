@@ -18,7 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 class Command(Protocol):
     priority: int
 
-    def execute(self, fighter: "Fighter") -> bool:
+    def execute(self, fighter: Fighter) -> bool:
         """Apply the intent; return False when the fighter refused it."""
 
 
@@ -30,7 +30,7 @@ class MoveCommand:
     crouching: bool = False
     priority: int = 10
 
-    def execute(self, fighter: "Fighter") -> bool:
+    def execute(self, fighter: Fighter) -> bool:
         return fighter.command_move(self.direction, self.crouching)
 
 
@@ -39,7 +39,7 @@ class JumpCommand:
     direction: int  # -1 back, 0 straight up, +1 forward
     priority: int = 20
 
-    def execute(self, fighter: "Fighter") -> bool:
+    def execute(self, fighter: Fighter) -> bool:
         return fighter.command_jump(self.direction)
 
 
@@ -48,7 +48,7 @@ class AttackCommand:
     move_id: str
     priority: int = 30
 
-    def execute(self, fighter: "Fighter") -> bool:
+    def execute(self, fighter: Fighter) -> bool:
         return fighter.command_attack(self.move_id)
 
 
@@ -57,7 +57,7 @@ class ThrowCommand:
     move_id: str
     priority: int = 40
 
-    def execute(self, fighter: "Fighter") -> bool:
+    def execute(self, fighter: Fighter) -> bool:
         return fighter.command_throw(self.move_id)
 
 
