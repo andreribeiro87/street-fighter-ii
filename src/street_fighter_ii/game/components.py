@@ -72,9 +72,6 @@ class Health:
         self.current = max(0, self.current - amount)
         return self.current == 0
 
-    def heal(self, amount: int) -> None:
-        self.current = min(self.maximum, self.current + amount)
-
     @property
     def ratio(self) -> float:
         return self.current / self.maximum if self.maximum else 0.0

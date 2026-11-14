@@ -14,7 +14,6 @@ import uuid
 
 import msgspec
 
-from street_fighter_ii.core.fixed import SUBPIXEL
 from street_fighter_ii.core.input import NEUTRAL_FRAME, InputFrame, sanitize_mask
 from street_fighter_ii.game.match import Match, MatchSnapshot, Phase
 from street_fighter_ii.game.rules import (
@@ -24,6 +23,19 @@ from street_fighter_ii.game.rules import (
 )
 from street_fighter_ii.network import protocol
 from street_fighter_ii.network.transport import MulticastTransport, TransportError
+
+#: Lower sorts first when a poll returns several packets.
+_PRIORITY = {
+    "Leave": 0,
+    "JoinAck": 0,
+    "Start": 0,
+    "Ready": 0,
+    "Rematch": 0,
+    "Pong": 0,
+    "Ping": 0,
+    "InputBatch": 1,
+    "Snapshot": 3,
+}
 
 
 def _decode_snapshot(payload: bytes) -> MatchSnapshot:
@@ -77,6 +89,9 @@ class SessionBase:
             self.last_peer_activity = time.monotonic()
         if time.monotonic() - self.last_peer_activity > PEER_TIMEOUT:
             self.disconnected = True
+        # Session control and inputs outrank replaceable snapshots, so a burst of
+        # snapshots can never starve the traffic that keeps the match running.
+        messages.sort(key=lambda item: _PRIORITY.get(type(item).__name__, 1))
         return messages
 
     @property
@@ -279,11 +294,3 @@ class ClientSession(SessionBase):
             self._send(protocol.Leave(reason="cliente saiu"))
         finally:
             self.transport.close()
-
-
-def encode_snapshot(snapshot: MatchSnapshot) -> bytes:
-    return msgspec.msgpack.encode(snapshot)
-
-
-def fighter_positions(snapshot: MatchSnapshot) -> tuple[int, int]:
-    return (snapshot.fighters[0].x // SUBPIXEL, snapshot.fighters[1].x // SUBPIXEL)

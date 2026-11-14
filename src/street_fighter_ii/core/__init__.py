@@ -20,7 +20,6 @@ from street_fighter_ii.core.input import (
     numpad,
     relative_numpad,
     sanitize_mask,
-    strongest_button,
 )
 from street_fighter_ii.core.observer import EventBus, MatchEvent
 from street_fighter_ii.core.services import Services
@@ -49,5 +48,4 @@ __all__ = [
     "numpad",
     "relative_numpad",
     "sanitize_mask",
-    "strongest_button",
 ]

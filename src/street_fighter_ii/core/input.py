@@ -104,14 +104,3 @@ def relative_numpad(absolute: int, facing_right: bool) -> int:
     if absolute == NEUTRAL:
         return NEUTRAL
     return absolute if facing_right else _MIRROR[absolute]
-
-
-def strongest_button(mask: int) -> Button | None:
-    for button in STRENGTH_ORDER:
-        if mask & button:
-            return button
-    return None
-
-
-def diagonal_forward_high(absolute: int, facing_right: bool) -> bool:
-    return absolute in (9, 3) if facing_right else absolute in (7, 1)

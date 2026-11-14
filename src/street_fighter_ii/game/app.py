@@ -30,7 +30,6 @@ from street_fighter_ii.game.rules import (
     LOGICAL_HEIGHT,
     LOGICAL_WIDTH,
     TICKS_PER_SECOND,
-    TITLE,
 )
 
 WHITE = (240, 240, 240)
@@ -221,30 +220,6 @@ class MenuScene(Scene):
 
     def activate(self, index: int) -> None:
         pass
-
-    def render(self) -> None:
-        engine = self.app.engine
-        engine.begin_frame()
-        self.draw_background()
-        for index, option in enumerate(self.options):
-            colour = YELLOW if index == self.index else WHITE
-            prefix = "> " if index == self.index else "  "
-            engine.draw_text(
-                prefix + option,
-                (LOGICAL_WIDTH // 2, 150 + index * 22),
-                size=16,
-                color=colour,
-                align="center",
-            )
-        engine.end_frame()
-
-    def draw_background(self) -> None:
-        engine = self.app.engine
-        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), DARK)
-        if engine.has_image("title"):
-            engine.draw_image(
-                "title", (0, 0, 1080, 528), (0, 8), scale_to=(LOGICAL_WIDTH, 188)
-            )
 
 
 class TitleScene(MenuScene):
@@ -514,7 +489,3 @@ class ResultsScene(Scene):
             align="center",
         )
         engine.end_frame()
-
-
-def default_title() -> str:
-    return TITLE

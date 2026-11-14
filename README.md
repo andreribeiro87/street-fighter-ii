@@ -225,4 +225,5 @@ behaviour on the target network.
   data; animation-to-band mapping is curated from the sheets and may not match
   every arcade frame.
 * Trusted-LAN multiplayer: no authentication or encryption, one client per host,
-  three-tick input delay, snapshot interpolation rather than rollback.
+  three-tick input delay, authoritative snapshots every two ticks rather than
+  rollback; expect slight motion stepping on a laggy link.

@@ -161,8 +161,9 @@ Host                                          Client
  │  Ping/Pong (clock offset, RTT) ◄────────────►│
 ```
 
-* The host runs the only simulation; the client renders snapshots (every two
-  ticks) and cannot decide hits.
+* The host runs the only simulation; the client restores snapshots (every two
+  ticks) and cannot decide hits. There is no rollback: a late snapshot shows as a
+  brief step in motion rather than a re-simulated correction.
 * Inputs are labelled with the tick they apply to. The host delays its own input
   by the same three ticks and schedules remote input into a tick-indexed map.
 * A missing input holds movement/guard but strips attack bits, so a lost datagram

@@ -8,7 +8,7 @@ reads the match and never mutates it.
 from __future__ import annotations
 
 from street_fighter_ii.collision.world import ATTACK, HURT, PROJECTILE, PUSH
-from street_fighter_ii.core.fixed import floor_pixels, lerp_units
+from street_fighter_ii.core.fixed import floor_pixels
 from street_fighter_ii.engine.base import Engine
 from street_fighter_ii.game.assets import AssetCatalogue
 from street_fighter_ii.game.match import Match, Phase
@@ -245,7 +245,3 @@ class MatchRenderer:
                 color=(255, 255, 0),
                 align="center",
             )
-
-    # -- interpolation helper for netplay ------------------------------------
-    def interpolated_feet(self, previous: int, current: int, alpha: float) -> int:
-        return lerp_units(previous, current, int(alpha * 256), 256)
