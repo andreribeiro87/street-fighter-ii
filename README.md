@@ -17,14 +17,10 @@ multicast.
 ## Quick start
 
 ```bash
-uv sync                      # pygame-ce + msgspec, Python 3.15
-uv run street-fighter-ii     # or: .venv/bin/python -m street_fighter_ii  (see note)
-```
-
-The package has no `__main__.py`; run it through the console script, or:
-
-```bash
-.venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main())"
+uv sync                                   # pygame-ce + msgspec, Python 3.15
+uv run street-fighter-ii                  # console script
+.venv/bin/python -m street_fighter_ii     # or a module entry point
+.venv/bin/python -m street_fighter_ii --headless --ticks 900
 ```
 
 ### Command line
