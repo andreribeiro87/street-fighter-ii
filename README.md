@@ -201,6 +201,8 @@ MIT licence applies to this code only.
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
+.venv/bin/python tools/multicast_pair.py client --interface <lan-address> &
+.venv/bin/python tools/multicast_pair.py host --interface <lan-address>
 ```
 
 Last run on this machine:
@@ -212,10 +214,11 @@ Last run on this machine:
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet
   counters moving.
 
-A two-*machine* LAN session was not available here; the protocol was exercised
-over real multicast sockets on this host (two sockets in one process) plus an
-in-memory transport for deterministic tests. Expect to verify firewall/multicast
-behaviour on the target network.
+A two-*machine* LAN session was not available here, so the transport was
+exercised with real multicast sockets both in-process and across **two OS
+processes** (`tools/multicast_pair.py`: `host: join received, ack sent`,
+`client: join ack received`) plus an in-memory transport for deterministic tests.
+Expect to verify firewall/multicast behaviour on the target network.
 
 ## Limitations
 
