@@ -258,36 +258,36 @@ class TitleScene(MenuScene):
                 scale_to=(LOGICAL_WIDTH, 188),
                 alpha=60,
             )
-        engine.draw_rect((40, 18, LOGICAL_WIDTH - 80, 46), (12, 14, 22))
+        engine.draw_rect((24, 16, LOGICAL_WIDTH - 48, 40), (12, 14, 22))
         engine.draw_text(
             "STREET FIGHTER II",
             (LOGICAL_WIDTH // 2, 22),
-            size=30,
+            size=16,
             color=YELLOW,
             align="center",
         )
         engine.draw_text(
-            "Ryu vs Ken · a PyGame recreation",
-            (LOGICAL_WIDTH // 2, 46),
-            size=12,
+            "Ryu vs Ken - a PyGame recreation",
+            (LOGICAL_WIDTH // 2, 42),
+            size=8,
             color=WHITE,
             align="center",
         )
-        engine.draw_rect((56, 88, LOGICAL_WIDTH - 112, 104), (12, 14, 22))
+        engine.draw_rect((48, 84, LOGICAL_WIDTH - 96, 92), (12, 14, 22))
         for index, option in enumerate(self.options):
             colour = YELLOW if index == self.index else WHITE
-            prefix = "> " if index == self.index else "   "
+            prefix = "> " if index == self.index else "  "
             engine.draw_text(
                 prefix + option,
-                (LOGICAL_WIDTH // 2, 96 + index * 22),
-                size=16,
+                (LOGICAL_WIDTH // 2, 92 + index * 18),
+                size=8,
                 color=colour,
                 align="center",
             )
         engine.draw_text(
-            "W/S or arrows to choose · Enter to confirm",
-            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
-            size=10,
+            "W/S or arrows to choose - Enter to confirm",
+            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
+            size=8,
             color=GREY,
             align="center",
         )
@@ -324,9 +324,9 @@ class CharacterSelectScene(Scene):
         engine.begin_frame()
         engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), (28, 32, 48))
         engine.draw_text(
-            "Choose your fighter",
-            (LOGICAL_WIDTH // 2, 14),
-            size=18,
+            "CHOOSE YOUR FIGHTER",
+            (LOGICAL_WIDTH // 2, 12),
+            size=16,
             color=YELLOW,
             align="center",
         )
@@ -346,16 +346,16 @@ class CharacterSelectScene(Scene):
                 scale_to=(128, 112),
             )
             engine.draw_text(
-                character.name,
+                character.name.upper(),
                 (x + 60, portrait_y + 116),
-                size=16,
+                size=8,
                 color=WHITE if selected else GREY,
                 align="center",
             )
         engine.draw_text(
-            "A/D or arrows · Enter to start · Esc to go back",
+            "A/D or arrows - Enter to start - Esc to go back",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
-            size=10,
+            size=8,
             color=GREY,
             align="center",
         )
@@ -460,31 +460,31 @@ class ResultsScene(Scene):
         if winner >= 0:
             name = self.match.fighters[winner].name
             engine.draw_text(
-                f"{name} wins!",
+                f"{name} WINS!",
                 (LOGICAL_WIDTH // 2, 84),
-                size=28,
+                size=16,
                 color=YELLOW,
                 align="center",
             )
         else:
             engine.draw_text(
-                "Draw",
+                "DRAW",
                 (LOGICAL_WIDTH // 2, 84),
-                size=28,
+                size=16,
                 color=YELLOW,
                 align="center",
             )
         engine.draw_text(
             f"Rounds: {self.match.wins[0]} - {self.match.wins[1]}",
-            (LOGICAL_WIDTH // 2, 122),
-            size=16,
+            (LOGICAL_WIDTH // 2, 116),
+            size=8,
             color=WHITE,
             align="center",
         )
         engine.draw_text(
             "Enter to return to the menu",
             (LOGICAL_WIDTH // 2, 168),
-            size=12,
+            size=8,
             color=GREY,
             align="center",
         )

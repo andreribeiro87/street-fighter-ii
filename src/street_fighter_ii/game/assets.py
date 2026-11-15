@@ -46,6 +46,14 @@ class AssetCatalogue:
         title = self.root / "sprites" / "40-title.png"
         if title.exists():
             self.engine.load_image("title", str(title))
+        # The supplied rip contains the arcade's own 8x8 bitmap font; using it
+        # keeps HUD/menu text pixel-identical to the artwork instead of scaling
+        # a tiny TrueType face up into mush.
+        font_sheet = self.root / "sprites" / "34-game-text-fonts.png"
+        if font_sheet.exists():
+            self.engine.load_bitmap_font(
+                "font.arcade", str(font_sheet), origin=(1, 1), glyph=(8, 8)
+            )
         return self.characters
 
     def draw_sprite(

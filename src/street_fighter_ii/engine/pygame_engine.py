@@ -97,6 +97,8 @@ class PygameEngine(Engine):
         self._flipped: dict[str, pygame.Surface] = {}
         self._scaled: dict[tuple[str, int, int, bool], pygame.Surface] = {}
         self._fonts: dict[int, pygame.font.Font] = {}
+        self._bitmap_fonts: dict[str, tuple] = {}
+        self._glyph_cache: dict[tuple[str, str, int], pygame.Surface] = {}
         self._opened = False
 
     # -- lifecycle -----------------------------------------------------------
@@ -230,6 +232,19 @@ class PygameEngine(Engine):
             raise RuntimeError("engine is not open")
         pygame.draw.ellipse(self._buffer, color, pygame.Rect(rect), 0 if filled else 1)
 
+    def load_bitmap_font(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        origin: tuple[int, int] = (0, 0),
+        glyph: tuple[int, int] = (8, 8),
+        columns: int = 16,
+        first_char: int = 32,
+    ) -> None:
+        self.load_image(asset_id, path)
+        self._bitmap_fonts[asset_id] = (origin, glyph, columns, first_char)
+
     def _font(self, size: int) -> pygame.font.Font:
         font = self._fonts.get(size)
         if font is None:
@@ -237,7 +252,35 @@ class PygameEngine(Engine):
             self._fonts[size] = font
         return font
 
+    def _glyph(
+        self, asset_id: str, character: str, scale: int
+    ) -> pygame.Surface | None:
+        """Cached, scaled glyph from a registered bitmap font."""
+        key = (asset_id, character, scale)
+        cached = self._glyph_cache.get(key)
+        if cached is not None:
+            return cached
+        origin, (gw, gh), columns, first_char = self._bitmap_fonts[asset_id]
+        index = ord(character) - first_char
+        if index < 0:
+            return None
+        column, row = index % columns, index // columns
+        sheet = self._images[asset_id]
+        rect = pygame.Rect(origin[0] + column * gw, origin[1] + row * gh, gw, gh)
+        if rect.right > sheet.get_width() or rect.bottom > sheet.get_height():
+            return None
+        glyph = sheet.subsurface(rect).copy()
+        if scale != 1:
+            glyph = pygame.transform.scale(glyph, (gw * scale, gh * scale))
+        self._glyph_cache[key] = glyph
+        return glyph
+
     def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
+        if self._bitmap_fonts:
+            asset_id = next(iter(self._bitmap_fonts))
+            _origin, (gw, gh), _columns, _first = self._bitmap_fonts[asset_id]
+            scale = max(1, size // gh)
+            return (len(text) * gw * scale, gh * scale)
         return self._font(size).size(text)
 
     def draw_text(
@@ -251,6 +294,21 @@ class PygameEngine(Engine):
     ) -> None:
         if self._buffer is None:
             raise RuntimeError("engine is not open")
+        if self._bitmap_fonts:
+            asset_id = next(iter(self._bitmap_fonts))
+            _origin, (gw, gh), _columns, _first = self._bitmap_fonts[asset_id]
+            scale = max(1, size // gh)
+            width = len(text) * gw * scale
+            x, y = position
+            if align == "center":
+                x -= width // 2
+            elif align == "right":
+                x -= width
+            for index, character in enumerate(text):
+                glyph = self._glyph(asset_id, character, scale)
+                if glyph is not None:
+                    self._buffer.blit(glyph, (x + index * gw * scale, y))
+            return
         surface = self._font(size).render(text, False, color)
         x, y = position
         if align == "center":

@@ -99,7 +99,7 @@ class MatchRenderer:
         if message:
             self._message(message, 96, 34, YELLOW)
         if paused:
-            self._banner([("PAUSED", 28, WHITE)], 92)
+            self._banner([("PAUSED", 16, WHITE)], 92)
         engine.end_frame()
 
     # -- actors --------------------------------------------------------------
@@ -128,11 +128,11 @@ class MatchRenderer:
         self._health_bar(match, 1, 218, 152, reverse=True)
 
         timer = f"{match.round_seconds:02d}"
-        engine.draw_text(timer, (192, 6), size=26, color=WHITE, align="center")
+        engine.draw_text(timer, (192, 4), size=16, color=WHITE, align="center")
         engine.draw_text(
             f"ROUND {match.round_number}",
-            (192, 34),
-            size=12,
+            (192, 30),
+            size=8,
             color=YELLOW,
             align="center",
         )
@@ -149,9 +149,9 @@ class MatchRenderer:
             (match.fighters[1], 370, "right"),
         ):
             engine.draw_text(
-                fighter.name,
-                (x, 18),
-                size=16,
+                fighter.name.upper(),
+                (x, 20),
+                size=8,
                 color=fighter.character.hud_colour,
                 align=align,
             )
@@ -160,22 +160,25 @@ class MatchRenderer:
             remaining = match.phase_timer
             text = "ROUND" if remaining > 60 else ("FIGHT!" if remaining > 20 else "")
             if text:
-                self._message(text, 96, 30, YELLOW)
+                self._message(text, 96, 16, YELLOW)
         elif match.phase is Phase.ROUND_OVER:
             winner = match.round_winner
-            lines = [("K.O." if winner >= 0 else "DRAW", 34, RED)]
+            lines = [("K.O." if winner >= 0 else "DRAW", 16, RED)]
             if winner >= 0:
                 lines.append(
-                    (f"{match.fighters[winner].name} wins the round", 16, WHITE)
+                    (f"{match.fighters[winner].name.upper()} WINS THE ROUND", 8, WHITE)
                 )
             self._banner(lines, 62)
         elif match.phase is Phase.MATCH_OVER:
             winner = match.winner
             if winner >= 0:
-                self._message(
-                    f"{match.fighters[winner].name} wins!", 96, 28, YELLOW, panel=True
+                self._banner(
+                    [
+                        (f"{match.fighters[winner].name.upper()} WINS!", 16, YELLOW),
+                        ("Esc to return to the menu", 8, WHITE),
+                    ],
+                    70,
                 )
-                self._message("Esc to return to the menu", 128, 14, WHITE, panel=True)
 
         self._draw_controls_hint(match)
 
@@ -250,9 +253,9 @@ class MatchRenderer:
         if match.phase is not Phase.FIGHTING:
             return
         self.engine.draw_text(
-            "ESC menu · F1 collision boxes",
-            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 16),
-            size=12,
+            "ESC menu - F1 collision boxes",
+            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
+            size=8,
             color=(200, 200, 200),
             align="center",
         )
@@ -286,7 +289,7 @@ class MatchRenderer:
             self.engine.draw_text(
                 label,
                 (feet_x, feet_y - 120),
-                size=12,
+                size=8,
                 color=(255, 255, 0),
                 align="center",
             )

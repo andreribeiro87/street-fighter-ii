@@ -15,7 +15,8 @@ multicast.
 | ![Fight](docs/images/fight.png) | ![Debug](docs/images/fight-debug.png) |
 
 The 384×224 canvas is letterboxed at an integer scale, so the aspect ratio is
-never distorted and the window can be resized freely:
+never distorted and the window can be resized freely. HUD and menu text use the
+arcade's own 8×8 bitmap font from the supplied rip, so it stays pixel-crisp:
 
 ![Window fit](docs/images/window-fit.png)
 
@@ -198,7 +199,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 84 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 91 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -208,9 +209,10 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `84 tests` — OK (collision geometry, movement, guard, specials, KO/round flow,
-  snapshots, determinism, CPU legality, protocol, discovery, session scheduling,
-  scene/network integration, window letterboxing and round-winner state).
+* `91 tests` — OK (collision geometry, movement direction for both players,
+  guard, specials, KO/round flow, snapshots, determinism, CPU legality, protocol,
+  discovery, session scheduling, scene/network integration, window letterboxing,
+  round-winner state and bitmap-font metrics).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet

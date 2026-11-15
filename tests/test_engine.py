@@ -85,3 +85,36 @@ class HeadlessEngineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BitmapFontTests(unittest.TestCase):
+    """The arcade font rip is a 16-column grid of 8x8 glyphs from ASCII space."""
+
+    def test_headless_engine_records_the_font(self) -> None:
+        engine = HeadlessEngine()
+        engine.open("test", LOGICAL_WIDTH, LOGICAL_HEIGHT)
+        engine.load_bitmap_font("font.arcade", "font.png", origin=(1, 1), glyph=(8, 8))
+        self.assertIn("font.arcade", engine.bitmap_fonts)
+        self.assertEqual(engine.bitmap_fonts["font.arcade"][1], (8, 8))
+
+    def test_measure_text_scales_with_size(self) -> None:
+        engine = HeadlessEngine()
+        engine.open("test", LOGICAL_WIDTH, LOGICAL_HEIGHT)
+        engine.load_bitmap_font("font.arcade", "font.png")
+        small = engine.measure_text("ABC", size=8)
+        large = engine.measure_text("ABC", size=16)
+        self.assertEqual(small[0] * 2, large[0])
+        self.assertEqual(large[1], 16)
+
+    def test_text_fits_the_logical_canvas(self) -> None:
+        engine = HeadlessEngine()
+        engine.open("test", LOGICAL_WIDTH, LOGICAL_HEIGHT)
+        engine.load_bitmap_font("font.arcade", "font.png")
+        for text, size in [
+            ("STREET FIGHTER II", 16),
+            ("Multiplayer on local network", 8),
+            ("W/S or arrows to choose - Enter to confirm", 8),
+            ("RYU WINS THE ROUND", 8),
+        ]:
+            width, _height = engine.measure_text(text, size=size)
+            self.assertLessEqual(width, LOGICAL_WIDTH, f"{text!r} overflows the canvas")

@@ -77,13 +77,19 @@ class GroundedState(FighterState):
 
 
 def _walk_speed(fighter: Fighter, right: bool) -> float:
+    """Screen-space walk velocity for a held direction.
+
+    ``right`` is the *absolute* key (RIGHT held), not "forward". Facing decides
+    whether that key means forward or backward, but it must never flip the sign:
+    pressing RIGHT always moves towards +x, whichever way the fighter faces.
+    """
     from street_fighter_ii.game.rules import WALK_BACKWARD_SPEED, WALK_FORWARD_SPEED
 
     forward = (right and fighter.facing_right) or (
         not right and not fighter.facing_right
     )
     speed = WALK_FORWARD_SPEED if forward else WALK_BACKWARD_SPEED
-    return speed * fighter.facing if right else -speed * fighter.facing
+    return speed if right else -speed
 
 
 class AirState(FighterState):

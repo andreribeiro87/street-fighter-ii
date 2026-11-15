@@ -91,6 +91,19 @@ class Engine(ABC):
     ) -> None: ...
 
     @abstractmethod
+    def load_bitmap_font(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        origin: tuple[int, int] = (0, 0),
+        glyph: tuple[int, int] = (8, 8),
+        columns: int = 16,
+        first_char: int = 32,
+    ) -> None:
+        """Register a fixed-grid bitmap font (8x8 glyphs, ASCII from space)."""
+
+    @abstractmethod
     def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
         """Pixel size of ``text`` at ``size``; used to size panels and labels."""
 

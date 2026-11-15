@@ -316,3 +316,53 @@ class RoundWinnerTests(MatchTestCase):
         clone = self.make_match()
         clone.restore(snapshot)
         self.assertEqual(clone.round_winner, 0)
+
+
+class MovementDirectionTests(MatchTestCase):
+    """Regression: the second fighter's arrows were inverted.
+
+    ``_walk_speed`` multiplied by ``fighter.facing``, so a left-facing fighter
+    pressing LEFT walked right. Direction keys are absolute screen directions.
+    """
+
+    def _walk(self, match: Match, player: int, button: Button, ticks: int = 10) -> int:
+        fighter = match.fighters[player]
+        start = fighter.motion.x
+        for _ in range(ticks):
+            frames = [NEUTRAL, NEUTRAL]
+            frames[player] = press(button)
+            match.step(frames[0], frames[1])
+        return fighter.motion.x - start
+
+    def test_player_one_directions(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.assertEqual(match.fighters[0].facing, 1)
+        self.assertGreater(self._walk(match, 0, Button.RIGHT), 0)
+        self.assertLess(self._walk(match, 0, Button.LEFT), 0)
+
+    def test_player_two_directions_are_not_inverted(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.assertEqual(match.fighters[1].facing, -1)
+        self.assertLess(self._walk(match, 1, Button.LEFT), 0, "LEFT must move left")
+        self.assertGreater(
+            self._walk(match, 1, Button.RIGHT), 0, "RIGHT must move right"
+        )
+
+    def test_forward_walks_faster_than_backward(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        forward = self._walk(match, 1, Button.LEFT)  # towards the opponent
+        backward = self._walk(match, 1, Button.RIGHT)  # away from the opponent
+        self.assertGreater(abs(forward), abs(backward))
+
+    def test_directions_stay_correct_after_fighters_cross(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        # Jump over the opponent so both fighters swap sides and facings.
+        match.fighters[0].motion.x = match.fighters[1].motion.x + 40 * 256
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertEqual(match.fighters[0].facing, -1)
+        self.assertLess(self._walk(match, 0, Button.LEFT), 0)
+        self.assertGreater(self._walk(match, 0, Button.RIGHT), 0)

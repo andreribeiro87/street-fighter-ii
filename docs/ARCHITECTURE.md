@@ -26,8 +26,14 @@ is author-time only.
 
 ```python
 open / close / poll_events / now / delay
-load_image / begin_frame / draw_image / draw_rect / draw_ellipse / draw_text / end_frame
+load_image / load_bitmap_font / begin_frame
+draw_image / draw_rect / draw_ellipse / draw_text / measure_text / end_frame
 ```
+
+Text is drawn with the arcade's 8×8 bitmap font (`assets/sprites/34-game-text-fonts.png`,
+a 16-column ASCII grid). `size` is the rendered glyph height, so sizes are
+multiples of 8; the engine caches scaled glyphs and falls back to a TrueType face
+when no bitmap font is registered.
 
 Everything crossing it is plain data: asset-id strings, integer rectangles,
 `(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect` or SDL event
@@ -183,7 +189,7 @@ Host                                          Client
 | `tests/test_gameplay.py` | countdown, damage, guard, fireball, jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
-| `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows) and headless draw recording |
+| `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast
 sockets.

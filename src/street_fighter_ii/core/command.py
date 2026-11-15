@@ -20,6 +20,7 @@ class Command(Protocol):
 
     def execute(self, fighter: Fighter) -> bool:
         """Apply the intent; return False when the fighter refused it."""
+        ...
 
 
 @dataclass(frozen=True)

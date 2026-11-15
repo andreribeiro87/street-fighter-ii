@@ -27,6 +27,7 @@ class HeadlessEngine(Engine):
         self._time = 0.0
         self._events: list[InputEvent] = []
         self.images: dict[str, str] = {}
+        self.bitmap_fonts: dict[str, tuple] = {}
         self.frames = 0
         self.records: list[DrawRecord] = []
         self._current: list[DrawRecord] = []
@@ -87,6 +88,19 @@ class HeadlessEngine(Engine):
 
     def draw_ellipse(self, rect: Rect, color: Color, *, filled: bool = True) -> None:
         self._current.append(DrawRecord("ellipse", (rect, color, filled)))
+
+    def load_bitmap_font(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        origin: tuple[int, int] = (0, 0),
+        glyph: tuple[int, int] = (8, 8),
+        columns: int = 16,
+        first_char: int = 32,
+    ) -> None:
+        self.images[asset_id] = path
+        self.bitmap_fonts[asset_id] = (origin, glyph, columns, first_char)
 
     def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
         # Deterministic approximation: good enough for layout in tests.
