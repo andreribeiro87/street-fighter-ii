@@ -366,3 +366,76 @@ class MovementDirectionTests(MatchTestCase):
         self.assertEqual(match.fighters[0].facing, -1)
         self.assertLess(self._walk(match, 0, Button.LEFT), 0)
         self.assertGreater(self._walk(match, 0, Button.RIGHT), 0)
+
+
+class SpriteOrientationTests(MatchTestCase):
+    """Regression: the art faces left, so facing right must mirror it.
+
+    The renderer flipped when facing *left*, which drew every attack pointing
+    away from the opponent while the hitbox pointed towards them.
+    """
+
+    def test_source_art_faces_left(self) -> None:
+        from street_fighter_ii.game.data import SOURCE_FACING
+
+        self.assertEqual(SOURCE_FACING, -1)
+
+    def test_frames_mirror_only_when_facing_right(self) -> None:
+        for character in self.characters.values():
+            frame = character.animation("stand_lp").frames[-1]
+            self.assertFalse(frame.mirrored(-1), "facing left must draw unflipped")
+            self.assertTrue(frame.mirrored(1), "facing right must draw flipped")
+
+    def test_feet_anchor_stays_planted_when_mirrored(self) -> None:
+        frame = self.characters["ryu"].animation("idle").frames[0]
+        left = frame.destination(200, 196, -1)
+        right = frame.destination(200, 196, 1)
+        # Both must centre the same body width on the same feet position.
+        self.assertEqual(left[1], right[1])
+        self.assertEqual(
+            left[0] + frame.source[2] // 2, right[0] + frame.source[2] // 2
+        )
+
+    def test_attack_hitbox_points_at_the_opponent(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        for _ in range(12):
+            match.step(press(Button.LP), NEUTRAL)
+            attacker = match.fighters[0]
+            boxes = attacker.attack_polygons()
+            if not boxes:
+                continue
+            victim = match.fighters[1]
+            attack_right = max(box.bounds[2] for box in boxes)
+            victim_left = min(box.bounds[0] for box in victim.hurt_polygons())
+            self.assertGreater(
+                attack_right, attacker.motion.x / 256, "attack must extend forward"
+            )
+            self.assertGreaterEqual(
+                attack_right, victim_left, "attack must reach the opponent"
+            )
+            return
+        self.fail("the attack never became active")
+
+    def test_second_fighter_attack_points_left(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        for _ in range(12):
+            match.step(NEUTRAL, press(Button.LP))
+            attacker = match.fighters[1]
+            boxes = attacker.attack_polygons()
+            if not boxes:
+                continue
+            victim = match.fighters[0]
+            attack_left = min(box.bounds[0] for box in boxes)
+            victim_right = max(box.bounds[2] for box in victim.hurt_polygons())
+            self.assertLess(
+                attack_left, attacker.motion.x / 256, "attack must extend forward"
+            )
+            self.assertLessEqual(
+                attack_left, victim_right, "attack must reach the opponent"
+            )
+            return
+        self.fail("the attack never became active")

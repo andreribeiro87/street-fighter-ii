@@ -125,6 +125,10 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
 * **Authored geometry** — local shapes are `(x, y)` point tuples with the origin
   at the feet, `+x` forward and `+y` up. The fighter mirrors them by facing and
   translates by pose, which keeps data small and readable.
+* **Sprite orientation** — every supplied rip is drawn looking *left*, so
+  `data.SOURCE_FACING = -1` is the single source of truth: a fighter facing left
+  draws unflipped, facing right mirrors. `SpriteFrame.mirrored()` drives both the
+  flip and the feet anchor, so the artwork and the hitboxes can never disagree.
 * **Hull** — monotone chain (CCW, no collinear points, area check) runs at load;
   normals and AABBs are cached on the immutable `Polygon`.
 * **Broad phase** — sweep-and-prune over swept AABBs (`aabb_swept`), then role

@@ -69,6 +69,6 @@ class AssetCatalogue:
             frame.image,
             frame.source,
             frame.destination(feet_x, feet_y, facing),
-            flip_x=facing < 0,
+            flip_x=frame.mirrored(facing),
             alpha=alpha,
         )

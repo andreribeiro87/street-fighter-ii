@@ -27,15 +27,33 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ASSET_ROOT = Path(os.environ.get("SF2_ASSETS", _PROJECT_ROOT / "assets"))
 
 
+#: Which way the supplied artwork faces. Every fighter rip is drawn looking
+#: left (the punch extends to -x), so a fighter facing left is drawn unflipped
+#: and a fighter facing right is mirrored. Keeping this as one constant means
+#: the sprite flip and the feet anchor can never disagree.
+SOURCE_FACING = -1
+
+
 @dataclass(frozen=True, slots=True)
 class SpriteFrame:
     image: str
     source: Rect
     anchor: Point  # feet anchor relative to ``source`` top-left
 
+    def mirrored(self, facing: int) -> bool:
+        """True when this frame must be drawn flipped for ``facing``."""
+        return facing != SOURCE_FACING
+
     def destination(self, feet_x: int, feet_y: int, facing: int) -> Point:
-        """Top-left draw position for a fighter facing ``facing`` (1 or -1)."""
-        anchor_x = self.anchor[0] if facing >= 0 else self.source[2] - self.anchor[0]
+        """Top-left draw position for a fighter facing ``facing`` (1 or -1).
+
+        The feet anchor is measured on the unflipped art, so it mirrors with the
+        sprite; otherwise a flipped fighter would drift sideways.
+        """
+        if self.mirrored(facing):
+            anchor_x = self.source[2] - self.anchor[0]
+        else:
+            anchor_x = self.anchor[0]
         return (feet_x - anchor_x, feet_y - self.anchor[1])
 
 
