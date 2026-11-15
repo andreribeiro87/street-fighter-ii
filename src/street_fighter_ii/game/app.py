@@ -261,16 +261,9 @@ class TitleScene(MenuScene):
         engine.draw_rect((24, 16, LOGICAL_WIDTH - 48, 40), (12, 14, 22))
         engine.draw_text(
             "STREET FIGHTER II",
-            (LOGICAL_WIDTH // 2, 22),
+            (LOGICAL_WIDTH // 2, 28),
             size=16,
             color=YELLOW,
-            align="center",
-        )
-        engine.draw_text(
-            "Ryu vs Ken - a PyGame recreation",
-            (LOGICAL_WIDTH // 2, 42),
-            size=8,
-            color=WHITE,
             align="center",
         )
         engine.draw_rect((48, 84, LOGICAL_WIDTH - 96, 92), (12, 14, 22))

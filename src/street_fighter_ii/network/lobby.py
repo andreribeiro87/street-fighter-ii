@@ -236,7 +236,7 @@ class LobbyScene(Scene):
         engine.begin_frame()
         engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), DARK)
         engine.draw_text(
-            "Local network (multicast)",
+            "Local network",
             (LOGICAL_WIDTH // 2, 12),
             size=18,
             color=YELLOW,
