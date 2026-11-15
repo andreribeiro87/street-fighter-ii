@@ -91,6 +91,10 @@ class Engine(ABC):
     ) -> None: ...
 
     @abstractmethod
+    def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
+        """Pixel size of ``text`` at ``size``; used to size panels and labels."""
+
+    @abstractmethod
     def draw_text(
         self,
         text: str,

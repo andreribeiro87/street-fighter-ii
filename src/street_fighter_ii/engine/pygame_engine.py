@@ -64,6 +64,27 @@ _KEY_TABLE = {
 }
 
 
+def fit_rect(
+    window_w: int, window_h: int, content_w: int, content_h: int
+) -> tuple[int, int, int, int]:
+    """Letterbox ``content`` inside ``window`` without distorting it.
+
+    Returns ``(x, y, width, height)``. Whole-number scaling is preferred so
+    pixels stay square; when the window is smaller than the canvas a fractional
+    fit is used, still preserving the aspect ratio.
+    """
+    if window_w <= 0 or window_h <= 0 or content_w <= 0 or content_h <= 0:
+        return (0, 0, 0, 0)
+    scale = min(window_w // content_w, window_h // content_h)
+    if scale >= 1:
+        width, height = content_w * scale, content_h * scale
+    else:
+        ratio = min(window_w / content_w, window_h / content_h)
+        width = max(1, int(content_w * ratio))
+        height = max(1, int(content_h * ratio))
+    return ((window_w - width) // 2, (window_h - height) // 2, width, height)
+
+
 class PygameEngine(Engine):
     def __init__(self) -> None:
         self.width = 384
@@ -216,6 +237,9 @@ class PygameEngine(Engine):
             self._fonts[size] = font
         return font
 
+    def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
+        return self._font(size).size(text)
+
     def draw_text(
         self,
         text: str,
@@ -245,16 +269,11 @@ class PygameEngine(Engine):
         if self._buffer is None or self._window is None:
             raise RuntimeError("engine is not open")
         window_w, window_h = self._window.get_size()
-        target_h = max(1, int(self.width * window_h / window_w))
-        if target_h <= self.height:
-            scaled_w = window_w
-            scaled_h = target_h
+        x, y, scaled_w, scaled_h = fit_rect(window_w, window_h, self.width, self.height)
+        if (scaled_w, scaled_h) != (self.width, self.height):
+            scaled = pygame.transform.scale(self._buffer, (scaled_w, scaled_h))
         else:
-            scaled_h = window_h
-            scaled_w = max(1, int(self.height * window_h / self.width))
-        scaled = pygame.transform.scale(self._buffer, (scaled_w, scaled_h))
+            scaled = self._buffer
         self._window.fill((0, 0, 0))
-        self._window.blit(
-            scaled, ((window_w - scaled_w) // 2, (window_h - scaled_h) // 2)
-        )
+        self._window.blit(scaled, (x, y))
         pygame.display.flip()

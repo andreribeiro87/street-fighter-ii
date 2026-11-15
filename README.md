@@ -14,6 +14,11 @@ multicast.
 | --- | --- |
 | ![Fight](docs/images/fight.png) | ![Debug](docs/images/fight-debug.png) |
 
+The 384×224 canvas is letterboxed at an integer scale, so the aspect ratio is
+never distorted and the window can be resized freely:
+
+![Window fit](docs/images/window-fit.png)
+
 ## Quick start
 
 ```bash
@@ -59,10 +64,10 @@ health through guard. Best of three rounds, 99-second timer.
 
 ## Game modes
 
-* **1 jogador (CPU)** — a small scripted CPU controller. Difficulty only changes
+* **1 player (CPU)** — a small scripted CPU controller. Difficulty only changes
   reaction delay, decision cadence, guard and special frequency; it never alters
   damage or reads future input.
-* **2 jogadores (same keyboard)** — two controllers, one machine.
+* **2 players (same keyboard)** — two controllers, one machine.
 * **Multicast LAN** — host/client over a real multicast group, with automatic
   peer discovery (see below).
 
@@ -158,7 +163,7 @@ uv run street-fighter-ii --interface 192.168.1.10
 uv run street-fighter-ii --interface 192.168.1.10
 ```
 
-Pick *Multijogador na rede local* in both, then Enter on the other player. On a
+Pick *Multiplayer on local network* in both, then Enter on the other player. On a
 network that blocks multicast, the lobby stays empty; pass `--interface` with the
 LAN address, and allow the app through the firewall.
 
@@ -193,7 +198,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 70 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 84 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -203,9 +208,9 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `70 tests` — OK (collision geometry, movement, guard, specials, KO/round flow,
+* `84 tests` — OK (collision geometry, movement, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session scheduling,
-  and scene/network integration).
+  scene/network integration, window letterboxing and round-winner state).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet

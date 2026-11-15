@@ -221,3 +221,6 @@ __marimo__/
 
 # Generated previews and scratch output
 build/
+
+# macOS metadata
+.DS_Store

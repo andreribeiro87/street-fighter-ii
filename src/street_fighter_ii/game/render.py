@@ -99,7 +99,7 @@ class MatchRenderer:
         if message:
             self._message(message, 96, 34, YELLOW)
         if paused:
-            self._message("EM PAUSA", 110, 28, WHITE)
+            self._banner([("PAUSED", 28, WHITE)], 92)
         engine.end_frame()
 
     # -- actors --------------------------------------------------------------
@@ -162,18 +162,20 @@ class MatchRenderer:
             if text:
                 self._message(text, 96, 30, YELLOW)
         elif match.phase is Phase.ROUND_OVER:
-            winner = match.events[-1].value if match.events else -1
-            text = "K.O." if winner >= 0 else "EMPATE"
-            self._message(text, 92, 34, RED)
+            winner = match.round_winner
+            lines = [("K.O." if winner >= 0 else "DRAW", 34, RED)]
             if winner >= 0:
-                self._message(
-                    f"{match.fighters[winner].name} ganha o round", 124, 16, WHITE
+                lines.append(
+                    (f"{match.fighters[winner].name} wins the round", 16, WHITE)
                 )
+            self._banner(lines, 62)
         elif match.phase is Phase.MATCH_OVER:
             winner = match.winner
             if winner >= 0:
-                self._message(f"{match.fighters[winner].name} vence!", 96, 28, YELLOW)
-                self._message("Esc para voltar ao menu", 128, 14, WHITE)
+                self._message(
+                    f"{match.fighters[winner].name} wins!", 96, 28, YELLOW, panel=True
+                )
+                self._message("Esc to return to the menu", 128, 14, WHITE, panel=True)
 
         self._draw_controls_hint(match)
 
@@ -195,17 +197,60 @@ class MatchRenderer:
             engine.draw_rect((dizzy_x, 20, bar_width, 3), (255, 140, 60))
 
     def _message(
-        self, text: str, y: int, size: int, colour: tuple[int, int, int]
+        self,
+        text: str,
+        y: int,
+        size: int,
+        colour: tuple[int, int, int],
+        *,
+        panel: bool = False,
     ) -> None:
+        """Centred callout; ``panel`` adds a backing bar so it stays readable
+        over the fighters and stage."""
+        if panel:
+            text_w, text_h = self.engine.measure_text(text, size=size)
+            width = min(LOGICAL_WIDTH - 16, text_w + 20)
+            self.engine.draw_rect(
+                ((LOGICAL_WIDTH - width) // 2, y - 3, width, text_h + 6),
+                (10, 10, 16),
+            )
         self.engine.draw_text(
             text, (LOGICAL_WIDTH // 2, y), size=size, color=colour, align="center"
         )
+
+    def _banner(
+        self,
+        lines: list[tuple[str, int, tuple[int, int, int]]],
+        top: int,
+    ) -> None:
+        """One dark panel holding several centred lines, sized to the widest."""
+        if not lines:
+            return
+        measured = [
+            (text, size, colour, *self.engine.measure_text(text, size=size))
+            for text, size, colour in lines
+        ]
+        padding = 8
+        gap = 4
+        width = min(LOGICAL_WIDTH - 16, max(item[3] for item in measured) + padding * 2)
+        height = (
+            sum(item[4] for item in measured) + gap * (len(measured) - 1) + padding * 2
+        )
+        left = (LOGICAL_WIDTH - width) // 2
+        self.engine.draw_rect((left, top, width, height), (10, 10, 16))
+        self.engine.draw_rect((left, top, width, height), (70, 70, 90), width=1)
+        y = top + padding
+        for text, size, colour, _text_w, text_h in measured:
+            self.engine.draw_text(
+                text, (LOGICAL_WIDTH // 2, y), size=size, color=colour, align="center"
+            )
+            y += text_h + gap
 
     def _draw_controls_hint(self, match: Match) -> None:
         if match.phase is not Phase.FIGHTING:
             return
         self.engine.draw_text(
-            "ESC menu · F1 caixas de colisão",
+            "ESC menu · F1 collision boxes",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 16),
             size=12,
             color=(200, 200, 200),

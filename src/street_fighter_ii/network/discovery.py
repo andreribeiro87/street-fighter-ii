@@ -41,7 +41,7 @@ class Peer:
     compatible: bool = True
 
     def label(self) -> str:
-        return self.name if self.compatible else f"{self.name} (versão diferente)"
+        return self.name if self.compatible else f"{self.name} (different version)"
 
 
 @dataclass
@@ -80,7 +80,7 @@ class DiscoveryService:
             return None
         peer = Peer(
             peer_id=message.sender,
-            name=message.name or "Jogador",
+            name=message.name or "Player",
             session=message.session,
             fingerprint=message.fingerprint,
             port=message.port or self.transport.port,

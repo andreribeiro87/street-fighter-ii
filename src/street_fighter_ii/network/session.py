@@ -97,10 +97,10 @@ class SessionBase:
     @property
     def status(self) -> str:
         if self.disconnected:
-            return "ligação perdida"
+            return "connection lost"
         if self.error:
             return self.error
-        return f"RTT {self.rtt * 1000:.0f} ms · pacotes {self.packets_in}/{self.packets_out}"
+        return f"RTT {self.rtt * 1000:.0f} ms · packets {self.packets_in}/{self.packets_out}"
 
 
 class HostSession(SessionBase):
@@ -196,7 +196,7 @@ class HostSession(SessionBase):
 
     def close(self) -> None:
         try:
-            self._send(protocol.Leave(reason="host saiu"))
+            self._send(protocol.Leave(reason="host left"))
         finally:
             self.transport.close()
 
@@ -291,6 +291,6 @@ class ClientSession(SessionBase):
 
     def close(self) -> None:
         try:
-            self._send(protocol.Leave(reason="cliente saiu"))
+            self._send(protocol.Leave(reason="client left"))
         finally:
             self.transport.close()

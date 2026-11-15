@@ -68,7 +68,7 @@ class MulticastTransport:
             sock.setblocking(False)
             self._socket = sock
         except OSError as error:  # pragma: no cover - environment dependent
-            raise TransportError(f"multicast indisponível: {error}") from error
+            raise TransportError(f"multicast unavailable: {error}") from error
 
     def close(self) -> None:
         if self._socket is not None:
@@ -90,7 +90,7 @@ class MulticastTransport:
         try:
             self._socket.sendto(data, (self.group, self.port))
         except OSError as error:
-            raise TransportError(f"falha ao enviar: {error}") from error
+            raise TransportError(f"send failed: {error}") from error
 
     def receive(self, limit: int = 32) -> list[bytes]:
         if self._socket is None:

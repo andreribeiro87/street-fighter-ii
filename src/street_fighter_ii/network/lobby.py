@@ -86,7 +86,7 @@ class NetworkDriver:
         if session is None:
             return ""
         if session.disconnected:
-            return "ligação perdida — Esc para voltar"
+            return "connection lost — Esc to go back"
         return session.status
 
     @property
@@ -105,7 +105,7 @@ class LobbyScene(Scene):
         super().__init__(app)
         config = app.config
         self.transport = MulticastTransport(config.group, config.port, config.interface)
-        name = config.player_name or f"Jogador-{uuid.uuid4().hex[:4]}"
+        name = config.player_name or f"Player-{uuid.uuid4().hex[:4]}"
         self.discovery = DiscoveryService(transport=self.transport, name=name)
         self.error = ""
         self.index = 0
@@ -182,7 +182,9 @@ class LobbyScene(Scene):
         peer = peers[self.index]
         if self.discovery.peer_id < peer.peer_id:
             # Deterministic host election: the lower id waits to be joined.
-            self.error = "Este par vai alojar o jogo — aguarda que o outro entre."
+            self.error = (
+                "This peer will host the match — wait for the other player to join."
+            )
             return
         client = ClientSession(
             transport=self.transport,
@@ -234,7 +236,7 @@ class LobbyScene(Scene):
         engine.begin_frame()
         engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), DARK)
         engine.draw_text(
-            "Rede local (multicast)",
+            "Local network (multicast)",
             (LOGICAL_WIDTH // 2, 12),
             size=18,
             color=YELLOW,
@@ -250,7 +252,7 @@ class LobbyScene(Scene):
             )
         peers = self._joinable_peers()
         if peers:
-            engine.draw_text("Jogadores encontrados:", (20, 56), size=12, color=GREY)
+            engine.draw_text("Players found:", (20, 56), size=12, color=GREY)
             for position, peer in enumerate(peers[:6]):
                 selected = position == self.index
                 colour = YELLOW if selected else WHITE
@@ -263,21 +265,21 @@ class LobbyScene(Scene):
                 )
         else:
             engine.draw_text(
-                "À procura de jogadores na rede local...",
+                "Searching for players on the local network...",
                 (LOGICAL_WIDTH // 2, 90),
                 size=12,
                 color=GREY,
                 align="center",
             )
         engine.draw_text(
-            f"grupo {self.discovery.transport.group}:{self.discovery.transport.port}",
+            f"group {self.discovery.transport.group}:{self.discovery.transport.port}",
             (LOGICAL_WIDTH // 2, 168),
             size=10,
             color=GREY,
             align="center",
         )
         engine.draw_text(
-            "Enter para entrar · Esc para voltar",
+            "Enter to join · Esc to go back",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 16),
             size=10,
             color=GREY,

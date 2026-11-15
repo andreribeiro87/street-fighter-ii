@@ -226,10 +226,10 @@ class TitleScene(MenuScene):
     def __init__(self, app: App) -> None:
         super().__init__(app)
         self.options = [
-            "1 jogador (CPU)",
-            "2 jogadores (mesmo teclado)",
-            "Multijogador na rede local",
-            "Sair",
+            "1 player (CPU)",
+            "2 players (same keyboard)",
+            "Multiplayer on local network",
+            "Quit",
         ]
 
     def activate(self, index: int) -> None:
@@ -267,7 +267,7 @@ class TitleScene(MenuScene):
             align="center",
         )
         engine.draw_text(
-            "Ryu vs Ken · recriação em PyGame",
+            "Ryu vs Ken · a PyGame recreation",
             (LOGICAL_WIDTH // 2, 46),
             size=12,
             color=WHITE,
@@ -285,7 +285,7 @@ class TitleScene(MenuScene):
                 align="center",
             )
         engine.draw_text(
-            "W/S ou setas para escolher · Enter para confirmar",
+            "W/S or arrows to choose · Enter to confirm",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
             size=10,
             color=GREY,
@@ -324,7 +324,7 @@ class CharacterSelectScene(Scene):
         engine.begin_frame()
         engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), (28, 32, 48))
         engine.draw_text(
-            "Escolhe o teu lutador",
+            "Choose your fighter",
             (LOGICAL_WIDTH // 2, 14),
             size=18,
             color=YELLOW,
@@ -353,7 +353,7 @@ class CharacterSelectScene(Scene):
                 align="center",
             )
         engine.draw_text(
-            "A/D ou setas · Enter para começar · Esc para voltar",
+            "A/D or arrows · Enter to start · Esc to go back",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
             size=10,
             color=GREY,
@@ -460,7 +460,7 @@ class ResultsScene(Scene):
         if winner >= 0:
             name = self.match.fighters[winner].name
             engine.draw_text(
-                f"{name} vence!",
+                f"{name} wins!",
                 (LOGICAL_WIDTH // 2, 84),
                 size=28,
                 color=YELLOW,
@@ -468,7 +468,7 @@ class ResultsScene(Scene):
             )
         else:
             engine.draw_text(
-                "Empate",
+                "Draw",
                 (LOGICAL_WIDTH // 2, 84),
                 size=28,
                 color=YELLOW,
@@ -482,7 +482,7 @@ class ResultsScene(Scene):
             align="center",
         )
         engine.draw_text(
-            "Enter para voltar ao menu",
+            "Enter to return to the menu",
             (LOGICAL_WIDTH // 2, 168),
             size=12,
             color=GREY,

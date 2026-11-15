@@ -53,7 +53,7 @@ class SceneFlowTests(AppHarness):
         self.app.set_scene(TitleScene(self.app))
         self.app._apply_pending()
         assert isinstance(self.app.scene, TitleScene)
-        self.app.scene.activate(0)  # 1 jogador (CPU)
+        self.app.scene.activate(0)  # 1 player (CPU)
         self.app._apply_pending()
         self.assertIsInstance(self.app.scene, CharacterSelectScene)
         select = self.app.scene

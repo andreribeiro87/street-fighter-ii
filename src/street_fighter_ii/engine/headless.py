@@ -88,6 +88,10 @@ class HeadlessEngine(Engine):
     def draw_ellipse(self, rect: Rect, color: Color, *, filled: bool = True) -> None:
         self._current.append(DrawRecord("ellipse", (rect, color, filled)))
 
+    def measure_text(self, text: str, *, size: int = 12) -> tuple[int, int]:
+        # Deterministic approximation: good enough for layout in tests.
+        return (len(text) * size // 2, size)
+
     def draw_text(
         self,
         text: str,

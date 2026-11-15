@@ -253,3 +253,66 @@ class AssetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoundWinnerTests(MatchTestCase):
+    """Regression: the round banner read a transient event and always said DRAW."""
+
+    def test_round_winner_survives_the_rest_of_the_round_over_phase(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        match.fighters[1].health.current = 4
+        for _ in range(20):
+            match.step(press(Button.RIGHT, Button.HP), NEUTRAL)
+            if match.phase is Phase.ROUND_OVER:
+                break
+        self.assertEqual(match.phase, Phase.ROUND_OVER)
+        self.assertEqual(match.round_winner, 0)
+        # ``events`` is cleared every tick, so the banner must not depend on it.
+        for _ in range(30):
+            match.step(NEUTRAL, NEUTRAL)
+            self.assertEqual(match.round_winner, 0)
+            self.assertEqual(match.events, [])
+
+    def test_timeout_winner_is_recorded(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.fighters[1].health.current = 40
+        match.timer_ticks = 1
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertEqual(match.round_winner, 0)
+
+    def test_equal_health_timeout_is_a_draw(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.timer_ticks = 1
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertEqual(match.phase, Phase.ROUND_OVER)
+        self.assertEqual(match.round_winner, -1)
+        self.assertEqual(match.wins, [0, 0])
+
+    def test_round_winner_resets_for_the_next_round(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.fighters[1].health.current = 1
+        match.timer_ticks = 1
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertEqual(match.round_winner, 0)
+        for _ in range(400):
+            match.step(NEUTRAL, NEUTRAL)
+            if match.round_number == 2 and match.phase is Phase.COUNTDOWN:
+                break
+        self.assertEqual(match.round_winner, -1)
+
+    def test_round_winner_is_carried_in_snapshots(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        match.fighters[1].health.current = 1
+        match.timer_ticks = 1
+        match.step(NEUTRAL, NEUTRAL)
+        snapshot = match.snapshot()
+        self.assertEqual(snapshot.round_winner, 0)
+        clone = self.make_match()
+        clone.restore(snapshot)
+        self.assertEqual(clone.round_winner, 0)

@@ -86,6 +86,7 @@ class MatchSnapshot(msgspec.Struct, frozen=True):
     fighters: tuple[FighterSnapshot, ...]
     projectiles: tuple[ProjectileSnapshot, ...]
     winner: int
+    round_winner: int = -1
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +135,9 @@ class Match:
         self.timer_ticks = ROUND_SECONDS * TICKS_PER_SECOND
         self.wins = [0, 0]
         self.winner = -1
+        # Winner of the round currently being shown; -1 means a draw. Kept as
+        # state because ``events`` is cleared at the start of every tick.
+        self.round_winner = -1
         self._collider_owners: dict[int, int] = {}
         self._collider_moves: dict[int, Move] = {}
         self._collider_projectiles: dict[int, Projectile] = {}
@@ -146,6 +150,7 @@ class Match:
         self.wins = [0, 0]
         self.round_number = 1
         self.winner = -1
+        self.round_winner = -1
         self.tick = 0
         self.events.clear()
         self._start_round(prototype)
@@ -157,6 +162,7 @@ class Match:
                 prototype.start_positions[index], prototype.facings[index]
             )
         self.projectiles.clear()
+        self.round_winner = -1
         self.timer_ticks = ROUND_SECONDS * TICKS_PER_SECOND
         self.phase = Phase.COUNTDOWN
         self.phase_timer = COUNTDOWN_TICKS
@@ -236,6 +242,7 @@ class Match:
     def _end_round_by_time(self) -> None:
         first, second = self.fighters
         if first.health.current == second.health.current:
+            self.round_winner = -1
             self.publish(MatchEvent(kind="draw", tick=self.tick))
             self.phase = Phase.ROUND_OVER
             self.phase_timer = ROUND_END_TICKS
@@ -246,6 +253,7 @@ class Match:
     def _end_round(self, knocked_out: list[Fighter], timeout: bool = False) -> None:
         losers = {fighter.index for fighter in knocked_out}
         winner = 1 - next(iter(losers)) if len(losers) == 1 else -1
+        self.round_winner = winner
         if winner >= 0:
             self.wins[winner] += 1
             self.fighters[winner].begin_victory()
@@ -520,6 +528,7 @@ class Match:
             fighters=tuple(fighters),
             projectiles=projectiles,
             winner=self.winner,
+            round_winner=self.round_winner,
         )
 
     def restore(self, snapshot: MatchSnapshot) -> None:
@@ -530,6 +539,7 @@ class Match:
         self.timer_ticks = snapshot.timer_ticks
         self.wins = [snapshot.wins[0], snapshot.wins[1]]
         self.winner = snapshot.winner
+        self.round_winner = snapshot.round_winner
         for fighter, state in zip(self.fighters, snapshot.fighters, strict=True):
             fighter.motion.x = state.x
             fighter.motion.height = state.height
