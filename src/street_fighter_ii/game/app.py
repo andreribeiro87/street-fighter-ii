@@ -326,7 +326,7 @@ class CharacterSelectScene(Scene):
         portrait_y = 48
         for index, key in enumerate(self.keys):
             character = self.app.assets.characters[key]
-            x = 60 + index * 170
+            x = 45 + index * 170
             selected = index == self.pick
             box = (x - 8, portrait_y - 6, 140, 140)
             engine.draw_rect(
@@ -346,7 +346,7 @@ class CharacterSelectScene(Scene):
                 align="center",
             )
         engine.draw_text(
-            "A/D or arrows - Enter to start - Esc to go back",
+            "A/D or arrows - Enter - Esc",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
             size=8,
             color=GREY,
