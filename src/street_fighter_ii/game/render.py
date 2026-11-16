@@ -97,7 +97,15 @@ class MatchRenderer:
 
         self._draw_hud(match)
         if message:
-            self._message(message, 96, 34, YELLOW)
+            # Small status line tucked under the ROUND label, not a full-screen
+            # callout: it is diagnostic text, not a game event.
+            self.engine.draw_text(
+                message,
+                (LOGICAL_WIDTH // 2, 42),
+                size=8,
+                color=(170, 190, 210),
+                align="center",
+            )
         if paused:
             self._banner([("PAUSED", 16, WHITE)], 92)
         engine.end_frame()

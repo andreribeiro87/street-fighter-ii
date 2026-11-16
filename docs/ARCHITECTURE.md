@@ -172,7 +172,10 @@ Host                                          Client
 ```
 
 * The host runs the only simulation; the client restores snapshots (every two
-  ticks) and cannot decide hits.
+  ticks) and cannot decide hits. Each snapshot is applied **once** (tracked by
+  tick): re-applying it would re-force the fighter FSM and restart animations.
+  `Match.restore` also re-syncs `anim.elapsed` from the restored tick, otherwise
+  an attack would always render its first frame.
 * **Input routing** — the host reads player 1's key map (WASD) and the client
   reads player 2's (arrows); `NetworkDriver.player` decides which. The scene
   adopts the driver's `KeyboardState` rather than creating its own, otherwise

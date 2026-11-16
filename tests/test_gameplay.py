@@ -439,3 +439,55 @@ class SpriteOrientationTests(MatchTestCase):
             )
             return
         self.fail("the attack never became active")
+
+
+class SnapshotAnimationTests(MatchTestCase):
+    """Regression: restoring a snapshot reset the animation to frame 0.
+
+    ``move_tick`` was restored but ``anim.elapsed`` was not, so every snapshot
+    showed the first frame of an attack and the animation looked frozen on the
+    client.
+    """
+
+    def _attacking_snapshot(self):
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        for _ in range(6):
+            match.step(press(Button.LP), NEUTRAL)
+        self.assertEqual(match.fighters[0].fsm.current_name, "attack")
+        return match, match.snapshot()
+
+    def test_restore_preserves_the_animation_frame(self) -> None:
+        match, snapshot = self._attacking_snapshot()
+        original = match.fighters[0]
+        clone = self.make_match()
+        clone.restore(snapshot)
+        restored = clone.fighters[0]
+        self.assertEqual(restored.move_tick, original.move_tick)
+        self.assertEqual(restored.anim.elapsed, original.anim.elapsed)
+        self.assertEqual(restored.anim.frame.source, original.anim.frame.source)
+
+    def test_restore_preserves_non_attack_animation_progress(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        for _ in range(5):
+            match.step(NEUTRAL, NEUTRAL)
+        snapshot = match.snapshot()
+        clone = self.make_match()
+        clone.restore(snapshot)
+        self.assertEqual(
+            clone.fighters[0].anim.frame.source, match.fighters[0].anim.frame.source
+        )
+
+    def test_attack_animation_advances_through_frames(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.close_distance(match)
+        seen = set()
+        for _ in range(20):
+            match.step(press(Button.LP), NEUTRAL)
+            fighter = match.fighters[0]
+            if fighter.move is not None:
+                seen.add(fighter.anim.frame.source)
+        self.assertGreater(len(seen), 1, "the attack never advanced past one frame")

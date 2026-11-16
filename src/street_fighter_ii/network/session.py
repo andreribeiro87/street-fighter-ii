@@ -221,6 +221,7 @@ class ClientSession(SessionBase):
         self.host_tick_at_snapshot = 0
         self.snapshot_received_at = 0.0
         self.last_snapshot: MatchSnapshot | None = None
+        self._applied_tick = -1
         self.input_delay = INPUT_DELAY_TICKS
         self.pending_ping: dict[int, float] = {}
         self.next_ping_sequence = 1
@@ -283,10 +284,17 @@ class ClientSession(SessionBase):
 
     def apply(self, match: Match) -> None:
         self.poll()
-        if self.last_snapshot is not None:
-            match.restore(self.last_snapshot)
-            if match.phase is Phase.MATCH_OVER:
-                self.running = False
+        snapshot = self.last_snapshot
+        if snapshot is None:
+            return
+        # Only restore a *new* snapshot. Re-applying the same one every tick
+        # re-forces the fighter FSM and restarts animations, which made attacks
+        # render only their first frame on the client.
+        if snapshot.tick != self._applied_tick:
+            match.restore(snapshot)
+            self._applied_tick = snapshot.tick
+        if match.phase is Phase.MATCH_OVER:
+            self.running = False
 
     @property
     def simulates(self) -> bool:

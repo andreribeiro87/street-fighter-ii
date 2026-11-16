@@ -201,7 +201,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 107 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 118 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -211,11 +211,12 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `107 tests` — OK (collision geometry, movement direction for both players,
+* `118 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
-  agreement, network input routing, session scheduling, scene/network
-  integration, window letterboxing, round-winner state and bitmap-font metrics).
+  agreement, network input routing, snapshot animation fidelity, session
+  scheduling, scene/network integration, window letterboxing, round-winner state
+  and bitmap-font metrics).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet

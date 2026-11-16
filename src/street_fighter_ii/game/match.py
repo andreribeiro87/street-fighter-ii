@@ -563,6 +563,15 @@ class Match:
             fighter.move_tick = state.move_tick
             fighter.state_timer = state.state_timer
             fighter.pending_move = None
+            # enter() restarts the animation at frame 0; re-sync it to the
+            # restored tick, otherwise every snapshot shows the first frame of
+            # an attack and the animation appears frozen.
+            if move is not None and state.state == "attack":
+                fighter.anim.set_progress(
+                    state.move_tick / move.duration, fighter.anim.animation
+                )
+            else:
+                fighter.anim.elapsed = state.state_timer
         self.projectiles = []
         for item in snapshot.projectiles:
             fighter = self.fighters[item.owner]

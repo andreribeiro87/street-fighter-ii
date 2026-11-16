@@ -270,3 +270,36 @@ class NetworkInputTests(AppHarness):
             self.host_match.fighters[0].health.current,
             self.client_match.fighters[0].health.current,
         )
+
+
+class ClientAnimationTests(NetworkInputTests):
+    """The client must render the whole attack, not just its first frame."""
+
+    def test_client_advances_through_attack_frames(self) -> None:
+        self.run_ticks(160)
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        self.run_ticks(80)
+        self.client_scene.handle_event(InputEvent("key_up", "left"))
+        self.client_scene.handle_event(InputEvent("key_down", "j"))
+        seen = set()
+        for _ in range(30):
+            self.host_scene.tick()
+            self.client_scene.tick()
+            fighter = self.client_match.fighters[1]
+            if fighter.move is not None:
+                seen.add(fighter.anim.frame.source)
+        self.assertGreater(len(seen), 1, "client attack animation stayed on one frame")
+
+    def test_repeated_snapshots_do_not_reset_the_animation(self) -> None:
+        self.run_ticks(160)
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        self.run_ticks(80)
+        self.client_scene.handle_event(InputEvent("key_up", "left"))
+        self.client_scene.handle_event(InputEvent("key_down", "j"))
+        # Apply the same snapshot twice; the second must be a no-op.
+        self.run_ticks(6)
+        snapshot = self.client.last_snapshot
+        assert snapshot is not None
+        before = self.client_match.fighters[1].anim.elapsed
+        self.client.apply(self.client_match)
+        self.assertEqual(self.client_match.fighters[1].anim.elapsed, before)
