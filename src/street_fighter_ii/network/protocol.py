@@ -1,14 +1,20 @@
 """Wire protocol for LAN multicast play.
 
-Messages are msgspec Structs with a ``type`` tag so one socket carries every kind
-of traffic.  Snapshots embed a msgpack-encoded :class:`MatchSnapshot`; decoding is
-always bounded by size and by protocol/session checks in the session layer.
+Everything on the wire is a tagged msgspec Struct encoded with msgspec's own
+MessagePack format — no JSON, and no hand-rolled nested blobs.  A ``Snapshot``
+carries a :class:`MatchSnapshot` Struct directly, so one ``Encoder.encode`` call
+serialises the whole message tree and one ``Decoder.decode`` validates it back
+into typed objects.
+
+Decoding is bounded by packet size and protocol/session checks in the session
+layer before any of it reaches the simulation.
 """
 
 from __future__ import annotations
 
 import msgspec
 
+from street_fighter_ii.game.match import MatchSnapshot
 from street_fighter_ii.game.rules import PROTOCOL_VERSION
 
 MAX_PACKET_BYTES = 1200
@@ -75,8 +81,10 @@ class InputBatch(Message):
 
 
 class Snapshot(Message):
+    """Authoritative match state, carried as a typed Struct (not opaque bytes)."""
+
     tick: int = 0
-    state: bytes = b""
+    state: MatchSnapshot | None = None
 
 
 class Rematch(Message):
@@ -118,7 +126,14 @@ def decode(data: bytes) -> Message:
     return _decoder.decode(data)
 
 
+def supported(message: Message) -> bool:
+    """True when this build understands the message's wire format."""
+    return message.version == PROTOCOL_VERSION
+
+
 def compatible(message: Message, fingerprint: str) -> bool:
-    return message.version == PROTOCOL_VERSION and (
-        not message.fingerprint or message.fingerprint == fingerprint
-    )
+    """Protocol *and* rules must match before a peer is worth talking to."""
+    if not supported(message):
+        return False
+    candidate = getattr(message, "fingerprint", "")
+    return not candidate or candidate == fingerprint

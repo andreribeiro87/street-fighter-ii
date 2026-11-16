@@ -76,6 +76,9 @@ class DiscoveryService:
     def ingest(self, message: protocol.Message, now: float) -> Peer | None:
         if not isinstance(message, protocol.Discovery):
             return None
+        if not protocol.supported(message):
+            # Different wire format: never offer it as a joinable peer.
+            return None
         if message.sender == self.peer_id:
             return None
         peer = Peer(

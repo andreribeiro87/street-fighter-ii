@@ -199,6 +199,45 @@ Host                                          Client
 * All traffic is bounded (1200 bytes), typed (msgspec MessagePack) and validated
   on version/session before touching state.
 
+### Wire format
+
+Every packet is one tagged `msgspec.Struct` encoded with msgspec's own
+MessagePack encoder — no JSON, no hand-rolled nested blobs:
+
+```
+Message(type, version, session, sender)          envelope on every packet
+  Discovery(name, fingerprint, role, port)
+  Join(fingerprint, name)        JoinAck(slot, fingerprint, rules)
+  Ready()                        Start(start_tick, input_delay, ...)
+  Ping(sequence, client_time, host_tick)
+  Pong(sequence, client_time, host_time, host_tick)
+  InputBatch(ticks[], masks[])   Snapshot(tick, state=MatchSnapshot)
+  Rematch()                      Leave(reason)
+```
+
+`Snapshot.state` is a `MatchSnapshot` Struct, so a single `Encoder.encode` call
+serialises the whole tree and a single `Decoder.decode` validates it back into
+typed objects — the snapshot is never byte-wrapped inside another payload. A
+snapshot with two fighters measures ~500 bytes, well under the 1200-byte budget;
+an oversized message is refused at encode time.
+
+### Resilience
+
+| Failure | Handling |
+| --- | --- |
+| Wrong wire version | `supported()` gate in `_incoming`; packet counted in `incompatible_packets` and dropped. Peers on another version are hidden from discovery. |
+| Different rules/assets | Discovery fingerprint mismatch → peer listed but not joinable. |
+| Foreign session | Session id filter drops it before decoding reaches the simulation. |
+| Own packets (multicast loopback) | Sender id filter. |
+| Malformed / truncated packet | Typed decode raises; the packet is skipped, never partially applied. |
+| Oversized packet | Rejected before decode (`MAX_PACKET_BYTES`). |
+| Lost input | Three-tick redundancy plus `tick + delay` scheduling; a missing tick holds movement/guard but strips attack bits so a punch never replays. |
+| Duplicate / stale input | `remote_inputs` is tick-keyed with `setdefault`, so a resend cannot overwrite an accepted value. |
+| Unbounded queues | Tick maps are pruned 30 ticks behind the simulation. |
+| Snapshot flood | Receive is capped per poll and messages are priority-sorted (control/inputs before snapshots). |
+| Peer silence | `PEER_TIMEOUT` (5 s) → `disconnected`, surfaced to the scene. |
+
+
 ## Testing map
 
 | Suite | Covers |

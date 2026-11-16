@@ -37,10 +37,6 @@ _PRIORITY = {
 }
 
 
-def _decode_snapshot(payload: bytes) -> MatchSnapshot:
-    return msgspec.msgpack.decode(payload, type=MatchSnapshot)
-
-
 class SessionBase:
     def __init__(
         self,
@@ -58,6 +54,7 @@ class SessionBase:
         self.last_peer_activity = time.monotonic()
         self.packets_in = 0
         self.packets_out = 0
+        self.incompatible_packets = 0
         self.stale_inputs = 0
         self.disconnected = False
         self.error = ""
@@ -78,6 +75,11 @@ class SessionBase:
             try:
                 message = protocol.decode(packet)
             except ValueError, TypeError, msgspec.DecodeError:
+                continue
+            if not protocol.supported(message):
+                # A peer running a different wire format is not a participant,
+                # even if it shares our session id.
+                self.incompatible_packets += 1
                 continue
             if message.sender == self.peer_id:
                 continue
@@ -182,8 +184,9 @@ class HostSession(SessionBase):
         self.match.step(first, second)
         if self.match.tick - self._last_snapshot_tick >= SNAPSHOT_INTERVAL_TICKS:
             self._last_snapshot_tick = self.match.tick
-            payload = msgspec.msgpack.encode(self.match.snapshot())
-            self._send(protocol.Snapshot(tick=self.match.tick, state=payload))
+            self._send(
+                protocol.Snapshot(tick=self.match.tick, state=self.match.snapshot())
+            )
         for stale in [
             tick for tick in self.local_inputs if tick < self.match.tick - 30
         ]:
@@ -221,6 +224,7 @@ class ClientSession(SessionBase):
         self.host_tick_at_snapshot = 0
         self.snapshot_received_at = 0.0
         self.last_snapshot: MatchSnapshot | None = None
+        self.first_snapshot_tick = 0
         self._applied_tick = -1
         self.input_delay = INPUT_DELAY_TICKS
         self.pending_ping: dict[int, float] = {}
@@ -245,10 +249,11 @@ class ClientSession(SessionBase):
                 self.host_tick = message.start_tick
                 self.running = True
             elif isinstance(message, protocol.Snapshot):
-                try:
-                    snapshot = _decode_snapshot(message.state)
-                except ValueError, TypeError, msgspec.DecodeError:
+                snapshot = message.state
+                if snapshot is None:
                     continue
+                if not self.first_snapshot_tick:
+                    self.first_snapshot_tick = snapshot.tick
                 self.last_snapshot = snapshot
                 self.host_tick_at_snapshot = snapshot.tick
                 self.snapshot_received_at = time.monotonic()

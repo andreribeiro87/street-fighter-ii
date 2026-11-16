@@ -156,7 +156,8 @@ simulation; the client sends inputs and renders snapshots.
 * **Loss/disconnect** — missing remote input holds movement/guard but never
   replays attack edges; silence for five seconds ends the session cleanly.
 * **Bounds** — packets are capped at 1200 bytes, decoded as typed msgspec
-  MessagePack, and rejected on version/session mismatch. No pickle.
+  MessagePack (a snapshot is a nested Struct, not an opaque blob), and rejected
+  on version/session mismatch. No pickle, no JSON.
 
 Run two instances on the same machine (Keychain may ask once about the local
 network):
@@ -201,7 +202,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 127 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 134 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -211,12 +212,12 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `127 tests` — OK (collision geometry, movement direction for both players,
+* `134 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
-  idle), session scheduling, scene/network integration, window letterboxing,
-  round-winner state and bitmap-font metrics).
+  idle), wire format and version gating, session scheduling, scene/network
+  integration, window letterboxing, round-winner state and bitmap-font metrics).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet

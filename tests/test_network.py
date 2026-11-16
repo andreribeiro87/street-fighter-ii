@@ -13,7 +13,7 @@ import msgspec
 
 from street_fighter_ii.core.input import Button, InputFrame, sanitize_mask
 from street_fighter_ii.game.data import load_characters
-from street_fighter_ii.game.match import Match
+from street_fighter_ii.game.match import Match, MatchSnapshot, ProjectileSnapshot
 from street_fighter_ii.network import protocol
 from street_fighter_ii.network.discovery import DiscoveryService
 from street_fighter_ii.network.session import ClientSession, HostSession
@@ -72,7 +72,7 @@ class ProtocolTests(unittest.TestCase):
             protocol.Ping(session="s", sender="a", sequence=3, client_time=1.5),
             protocol.Pong(session="s", sender="b", sequence=3, host_time=2.5),
             protocol.InputBatch(session="s", sender="a", ticks=(1, 2), masks=(3, 4)),
-            protocol.Snapshot(session="s", sender="b", tick=9, state=b"payload"),
+            protocol.Snapshot(session="s", sender="b", tick=9, state=self.snapshot()),
             protocol.Rematch(session="s", sender="a"),
             protocol.Leave(session="s", sender="a", reason="bye"),
         ]
@@ -81,10 +81,24 @@ class ProtocolTests(unittest.TestCase):
             self.assertIsInstance(decoded, type(message))
             self.assertEqual(decoded.session, message.session)
 
+    def snapshot(self):
+        match = Match(load_characters()["ryu"], load_characters()["ken"])
+        for _ in range(4):
+            match.step(InputFrame(0), InputFrame(0))
+        return match.snapshot()
+
     def test_oversized_packets_are_rejected(self) -> None:
-        message = protocol.Snapshot(tick=1, state=b"x" * 2000)
+        # A snapshot stuffed with projects exceeds the packet budget and must be
+        # refused at encode time rather than fragmented or silently truncated.
+        snapshot = msgspec.structs.replace(
+            self.snapshot(),
+            projectiles=tuple(
+                ProjectileSnapshot(owner=0, direction=1, x=index, height=1, life=1)
+                for index in range(400)
+            ),
+        )
         with self.assertRaises(ValueError):
-            protocol.encode(message)
+            protocol.encode(protocol.Snapshot(tick=1, state=snapshot))
 
     def test_malformed_packets_fail_closed(self) -> None:
         with self.assertRaises(msgspec.DecodeError):
@@ -457,3 +471,91 @@ class LobbyHandshakeTests(unittest.TestCase):
         self.assertTrue(client.running)
         self.assertIsNotNone(client.last_snapshot)
         self.assertGreater(host.packets_in, 0)
+
+
+class WireFormatTests(unittest.TestCase):
+    """The wire is msgspec Structs encoded as MessagePack, not JSON or blobs."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def _snapshot(self):
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        for _ in range(6):
+            match.step(InputFrame(0), InputFrame(0))
+        return match.snapshot()
+
+    def test_snapshot_is_a_typed_struct_end_to_end(self) -> None:
+        snapshot = self._snapshot()
+        wire = protocol.encode(protocol.Snapshot(tick=snapshot.tick, state=snapshot))
+        decoded = protocol.decode(wire)
+        self.assertIsInstance(decoded, protocol.Snapshot)
+        self.assertIsInstance(decoded.state, MatchSnapshot)
+        self.assertEqual(decoded.state, snapshot)
+
+    def test_wire_is_msgpack_not_json(self) -> None:
+        wire = protocol.encode(protocol.Snapshot(tick=1))
+        # JSON would start with '{' (0x7b); MessagePack uses a fixmap header.
+        self.assertNotEqual(wire[:1], b"{")
+        self.assertEqual(wire[0] & 0xF0, 0x80, "expected a MessagePack map header")
+
+    def test_snapshot_fits_the_packet_budget(self) -> None:
+        snapshot = self._snapshot()
+        wire = protocol.encode(protocol.Snapshot(tick=snapshot.tick, state=snapshot))
+        self.assertLessEqual(len(wire), protocol.MAX_PACKET_BYTES)
+
+    def test_typed_decode_rejects_a_foreign_payload_shape(self) -> None:
+        # A Snapshot whose state is not a match snapshot must fail typing.
+        wire = msgspec.msgpack.encode({"type": "Snapshot", "tick": 1, "state": 7})
+        with self.assertRaises((msgspec.ValidationError, msgspec.DecodeError)):
+            protocol.decode(wire)
+
+
+class VersionGateTests(unittest.TestCase):
+    """A peer on a different wire version must be ignored, not half-read."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def test_unsupported_version_is_rejected_by_the_helper(self) -> None:
+        self.assertTrue(protocol.supported(protocol.Join()))
+        stale = protocol.Join(version=protocol.PROTOCOL_VERSION - 1)
+        self.assertFalse(protocol.supported(stale))
+        self.assertFalse(protocol.compatible(stale, "fp"))
+
+    def test_session_drops_packets_from_a_foreign_version(self) -> None:
+        broker = Broker()
+        host_transport = InMemoryTransport(broker)
+        client_transport = InMemoryTransport(broker)
+        host_transport.open()
+        client_transport.open()
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        host = HostSession(host_transport, match, "h", "Host", "c", session_id="s")
+        stale = protocol.InputBatch(
+            session="s",
+            sender="c",
+            version=protocol.PROTOCOL_VERSION - 1,
+            ticks=(0,),
+            masks=(int(Button.RIGHT),),
+        )
+        client_transport.send(protocol.encode(stale))
+        host.poll()
+        self.assertEqual(host.incompatible_packets, 1)
+        self.assertEqual(host.remote_inputs, {})
+
+    def test_discovery_ignores_foreign_versions(self) -> None:
+        broker = Broker()
+        listener_transport = InMemoryTransport(broker)
+        listener_transport.open()
+        listener = DiscoveryService(listener_transport, "Listener")
+        stale = protocol.Discovery(
+            session="other",
+            sender="peer",
+            name="Old",
+            fingerprint=listener.fingerprint,
+            version=protocol.PROTOCOL_VERSION - 1,
+        )
+        self.assertIsNone(listener.ingest(stale, 1.0))
+        self.assertEqual(listener.sorted_peers(), [])
