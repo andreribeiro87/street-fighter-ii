@@ -554,8 +554,9 @@ class Match:
             fighter.crouching = state.crouching
             fighter.pending_knockdown = state.pending_knockdown
             move = fighter.character.moves.get(state.move_id)
-            # Force first: enter() resets timers and animation, so the restored
-            # values must be applied afterwards.
+            # AttackState.enter() reads pending_move, so supply it before the
+            # transition; the restored tick/timer are applied afterwards because
+            # enter() resets them.
             fighter.pending_move = move if state.state == "attack" else None
             fighter.fsm.force(fighter, state.state)
             fighter.move = move

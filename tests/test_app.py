@@ -11,7 +11,9 @@ import unittest
 
 from street_fighter_ii.controllers.base import KeyboardState
 from street_fighter_ii.controllers.cpu import CpuController
+from street_fighter_ii.core.input import Button
 from street_fighter_ii.core.services import Services
+from street_fighter_ii.engine.base import InputEvent
 from street_fighter_ii.engine.headless import HeadlessEngine
 from street_fighter_ii.game.app import (
     App,
@@ -153,3 +155,118 @@ class NetworkFightTests(AppHarness):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NetworkInputTests(AppHarness):
+    """Regression: network matches ignored both keyboards.
+
+    Two separate bugs: ``FightScene`` created its own ``KeyboardState`` while the
+    ``NetworkDriver`` read a different one, and the driver always used player 1's
+    key map, so the client (fighter 2) sent neutral input forever.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.broker = Broker()
+        self.host_transport = InMemoryTransport(self.broker)
+        self.client_transport = InMemoryTransport(self.broker)
+        self.host_transport.open()
+        self.client_transport.open()
+        characters = load_characters()
+        self.host_match = Match(characters["ryu"], characters["ken"])
+        self.client_match = Match(characters["ryu"], characters["ken"])
+        self.host = HostSession(
+            self.host_transport, self.host_match, "h", "Host", "c", session_id="s"
+        )
+        self.client = ClientSession(self.client_transport, "c", "Client", "s", "h")
+        self.host._send(protocol.JoinAck(slot=1))
+        self.host.start()
+        for _ in range(5):
+            self.client.poll()
+
+        self.host_scene = FightScene(
+            self.app,
+            characters["ryu"],
+            characters["ken"],
+            driver=NetworkDriver(self.app, host=self.host, keyboard=KeyboardState()),
+            role="network",
+            match=self.host_match,
+        )
+        self.client_scene = FightScene(
+            self.app,
+            characters["ryu"],
+            characters["ken"],
+            driver=NetworkDriver(
+                self.app, client=self.client, keyboard=KeyboardState()
+            ),
+            role="network",
+            match=self.client_match,
+        )
+
+    def run_ticks(self, count: int) -> None:
+        for _ in range(count):
+            self.host_scene.tick()
+            self.client_scene.tick()
+
+    def test_scene_shares_the_drivers_keyboard(self) -> None:
+        self.assertIs(self.host_scene.keyboard, self.host_scene.driver.keyboard)
+        self.assertIs(self.client_scene.keyboard, self.client_scene.driver.keyboard)
+
+    def test_host_reads_player_one_keys(self) -> None:
+        self.assertEqual(self.host_scene.driver.player, 0)
+        self.host_scene.handle_event(InputEvent("key_down", "d"))
+        self.assertEqual(
+            self.host_scene.driver.controller.choose_input.__self__.keyboard.mask_for(
+                0
+            ),
+            int(Button.RIGHT),
+        )
+
+    def test_client_reads_player_two_keys(self) -> None:
+        self.assertEqual(self.client_scene.driver.player, 1)
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        self.assertEqual(
+            self.client_scene.driver.controller.choose_input.__self__.keyboard.mask_for(
+                1
+            ),
+            int(Button.LEFT),
+        )
+
+    def test_both_fighters_move_in_a_network_match(self) -> None:
+        self.run_ticks(160)  # clear the countdown
+        self.host_scene.handle_event(InputEvent("key_down", "d"))
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        p1_start = self.host_match.fighters[0].motion.x
+        p2_start = self.host_match.fighters[1].motion.x
+        self.run_ticks(60)
+        self.assertNotEqual(self.host_match.fighters[0].motion.x, p1_start)
+        self.assertNotEqual(
+            self.host_match.fighters[1].motion.x,
+            p2_start,
+            "the client's input never reached the host",
+        )
+
+    def test_client_view_matches_the_host(self) -> None:
+        self.run_ticks(160)
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        self.run_ticks(80)
+        self.assertEqual(
+            self.host_match.fighters[1].motion.x,
+            self.client_match.fighters[1].motion.x,
+        )
+
+    def test_client_attack_damages_the_host_fighter(self) -> None:
+        self.run_ticks(160)
+        self.client_scene.handle_event(InputEvent("key_down", "left"))
+        self.run_ticks(80)
+        self.client_scene.handle_event(InputEvent("key_up", "left"))
+        before = self.host_match.fighters[0].health.current
+        self.client_scene.handle_event(InputEvent("key_down", "j"))
+        self.run_ticks(60)
+        self.client_scene.handle_event(InputEvent("key_up", "j"))
+        self.run_ticks(60)
+        self.assertLess(self.host_match.fighters[0].health.current, before)
+        self.assertEqual(
+            self.host_match.fighters[0].health.current,
+            self.client_match.fighters[0].health.current,
+        )

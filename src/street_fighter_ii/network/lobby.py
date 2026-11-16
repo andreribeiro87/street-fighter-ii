@@ -53,7 +53,11 @@ class NetworkDriver:
         self.host = host
         self.client = client
         self.keyboard = keyboard
-        self.controller = KeyboardController(keyboard, 0)
+        # The host drives fighter 1 (WASD) and the client drives fighter 2
+        # (arrow keys). Reading the wrong player's key map leaves the client
+        # sending neutral input forever.
+        self.player = 0 if host is not None else 1
+        self.controller = KeyboardController(keyboard, self.player)
         self._ping_timer = 0.0
         self._last_error = ""
 
@@ -72,7 +76,7 @@ class NetworkDriver:
             return
         if self.client is not None:
             self.client.poll()
-            local = self.controller.choose_input(observe(match, 1))
+            local = self.controller.choose_input(observe(match, self.player))
             self.client.send_input(local)
             now = time.monotonic()
             if now - self._ping_timer > 1.0:

@@ -367,7 +367,10 @@ class FightScene(Scene):
         match: Match | None = None,
     ) -> None:
         super().__init__(app)
-        self.keyboard = KeyboardState()
+        # A network driver owns its own keyboard state (it was built before this
+        # scene existed), so adopt it instead of creating a second one that
+        # would receive the events while the driver read an empty one.
+        self.keyboard = getattr(driver, "keyboard", None) or KeyboardState()
         self.match = match or Match(first, second)
         self.role = role
         self.driver: MatchDriver = driver or self._build_local_driver()

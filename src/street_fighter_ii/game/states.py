@@ -108,7 +108,9 @@ class AttackState(FighterState):
     name = "attack"
 
     def enter(self, fighter: Fighter) -> None:
-        move = fighter.pending_move
+        # ``pending_move`` is the normal path; a snapshot restore sets
+        # ``move`` directly and then re-enters this state, so accept either.
+        move = fighter.pending_move or fighter.move
         if move is None:
             raise RuntimeError("entered attack state without a pending move")
         fighter.move = move
@@ -149,8 +151,11 @@ class AttackState(FighterState):
         return None
 
     def exit(self, fighter: Fighter) -> None:
+        # Do not clear ``pending_move`` here: StateMachine.force() runs exit()
+        # before enter(), so wiping it would break snapshot restore (which sets
+        # the move and then re-enters this state). The next state's enter()
+        # owns the field.
         fighter.move = None
-        fighter.pending_move = None
         fighter.motion.stop()
 
 

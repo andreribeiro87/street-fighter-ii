@@ -172,7 +172,11 @@ Host                                          Client
 ```
 
 * The host runs the only simulation; the client restores snapshots (every two
-  ticks) and cannot decide hits. There is no rollback: a late snapshot shows as a
+  ticks) and cannot decide hits.
+* **Input routing** — the host reads player 1's key map (WASD) and the client
+  reads player 2's (arrows); `NetworkDriver.player` decides which. The scene
+  adopts the driver's `KeyboardState` rather than creating its own, otherwise
+  events land in one object while the controller reads another. There is no rollback: a late snapshot shows as a
   brief step in motion rather than a re-simulated correction.
 * Inputs are labelled with the tick they apply to. The host delays its own input
   by the same three ticks and schedules remote input into a tick-indexed map.
