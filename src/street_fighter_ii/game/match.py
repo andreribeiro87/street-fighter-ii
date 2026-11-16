@@ -66,6 +66,7 @@ class FighterSnapshot(msgspec.Struct, frozen=True):
     invulnerable: bool
     crouching: bool
     pending_knockdown: bool
+    anim_elapsed: int = 0
 
 
 class ProjectileSnapshot(msgspec.Struct, frozen=True):
@@ -484,6 +485,17 @@ class Match:
     def fighter(self, index: int) -> Fighter:
         return self.fighters[index]
 
+    def advance_animations(self) -> None:
+        """Advance sprite animation only (no combat, no movement).
+
+        The network client does not simulate; it restores authoritative
+        snapshots. Between snapshots it still needs the idle/loop animations to
+        play, so it ticks presentation state without touching gameplay.
+        """
+        for fighter in self.fighters:
+            if fighter.move is None and fighter.hitstop <= 0:
+                fighter.anim.tick()
+
     # -- snapshots (network + replay) ---------------------------------------
     def snapshot(self) -> MatchSnapshot:
         fighters = []
@@ -505,6 +517,7 @@ class Match:
                     invulnerable=fighter.invulnerable,
                     crouching=fighter.crouching,
                     pending_knockdown=fighter.pending_knockdown,
+                    anim_elapsed=fighter.anim.elapsed,
                 )
             )
         projectiles = tuple(
@@ -563,15 +576,10 @@ class Match:
             fighter.move_tick = state.move_tick
             fighter.state_timer = state.state_timer
             fighter.pending_move = None
-            # enter() restarts the animation at frame 0; re-sync it to the
-            # restored tick, otherwise every snapshot shows the first frame of
-            # an attack and the animation appears frozen.
-            if move is not None and state.state == "attack":
-                fighter.anim.set_progress(
-                    state.move_tick / move.duration, fighter.anim.animation
-                )
-            else:
-                fighter.anim.elapsed = state.state_timer
+            # enter() restarts the animation at frame 0, so restore the exact
+            # position the host had; otherwise attacks show only their first
+            # frame and idle never advances.
+            fighter.anim.elapsed = state.anim_elapsed
         self.projectiles = []
         for item in snapshot.projectiles:
             fighter = self.fighters[item.owner]

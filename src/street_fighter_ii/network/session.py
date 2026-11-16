@@ -293,6 +293,10 @@ class ClientSession(SessionBase):
         if snapshot.tick != self._applied_tick:
             match.restore(snapshot)
             self._applied_tick = snapshot.tick
+        else:
+            # Between snapshots the client does not simulate, so advance the
+            # sprite animation itself or idle/loop animations freeze.
+            match.advance_animations()
         if match.phase is Phase.MATCH_OVER:
             self.running = False
 

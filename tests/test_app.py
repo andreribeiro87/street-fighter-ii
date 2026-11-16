@@ -290,16 +290,54 @@ class ClientAnimationTests(NetworkInputTests):
                 seen.add(fighter.anim.frame.source)
         self.assertGreater(len(seen), 1, "client attack animation stayed on one frame")
 
-    def test_repeated_snapshots_do_not_reset_the_animation(self) -> None:
+    def test_repeated_snapshots_do_not_rewind_the_animation(self) -> None:
         self.run_ticks(160)
         self.client_scene.handle_event(InputEvent("key_down", "left"))
         self.run_ticks(80)
         self.client_scene.handle_event(InputEvent("key_up", "left"))
         self.client_scene.handle_event(InputEvent("key_down", "j"))
-        # Apply the same snapshot twice; the second must be a no-op.
         self.run_ticks(6)
-        snapshot = self.client.last_snapshot
-        assert snapshot is not None
         before = self.client_match.fighters[1].anim.elapsed
+        # Re-applying the same snapshot must not rewind the animation; between
+        # snapshots the client advances presentation state instead.
         self.client.apply(self.client_match)
-        self.assertEqual(self.client_match.fighters[1].anim.elapsed, before)
+        self.assertGreaterEqual(self.client_match.fighters[1].anim.elapsed, before)
+
+
+class ClientIdleAnimationTests(NetworkInputTests):
+    """Regression: the client's idle animation was frozen on frame 0.
+
+    The client never calls ``Match.step``, so ``anim.tick()`` never ran; and
+    ``restore`` set ``anim.elapsed`` from ``state_timer``, which is 0 while
+    grounded. Idle therefore never advanced past its first frame.
+    """
+
+    def test_client_idle_animation_advances(self) -> None:
+        seen = set()
+        for _ in range(120):
+            self.host_scene.tick()
+            self.client_scene.tick()
+            seen.add(self.client_match.fighters[0].anim.frame.source)
+        self.assertGreater(len(seen), 1, "client idle animation never advanced")
+
+    def test_client_idle_matches_the_host(self) -> None:
+        self.run_ticks(120)
+        self.assertEqual(
+            self.client_match.fighters[0].anim.elapsed,
+            self.host_match.fighters[0].anim.elapsed,
+        )
+        self.assertEqual(
+            self.client_match.fighters[0].anim.frame.source,
+            self.host_match.fighters[0].anim.frame.source,
+        )
+
+    def test_animation_position_survives_a_snapshot(self) -> None:
+        self.run_ticks(90)
+        snapshot = self.host_match.snapshot()
+        clone = Match(
+            self.host_match.fighters[0].character, self.host_match.fighters[1].character
+        )
+        clone.restore(snapshot)
+        self.assertEqual(
+            clone.fighters[0].anim.elapsed, snapshot.fighters[0].anim_elapsed
+        )
