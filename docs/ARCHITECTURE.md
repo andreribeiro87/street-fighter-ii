@@ -213,6 +213,11 @@ sequenceDiagram
   re-simulated correction.
 * Inputs are labelled with the tick they apply to. The host delays its own input
   by the same three ticks and schedules remote input into a tick-indexed map.
+  Every packet is validated against a tick window before it can affect state:
+  inputs must fall in `[current, current + INPUT_LOOKAHEAD_TICKS]`, and a
+  snapshot must be strictly newer than the last accepted one. Counters
+  (`stale_snapshots`, `rejected_inputs`, `stale_pongs`,
+  `incompatible_packets`) expose how often each rule fired.
 * A missing input holds movement/guard but strips attack bits, so a lost datagram
   cannot replay a punch; five seconds of silence ends the session.
 * Discovery carries a rules fingerprint; incompatible peers are listed as such
@@ -261,7 +266,11 @@ an oversized message is refused at encode time.
 | Malformed / truncated packet | Typed decode raises; the packet is skipped, never partially applied. |
 | Oversized packet | Rejected before decode (`MAX_PACKET_BYTES`). |
 | Lost input | Three-tick redundancy plus `tick + delay` scheduling; a missing tick holds movement/guard but strips attack bits so a punch never replays. |
+| Past-tick input | Rejected: a tick the simulation has already stepped cannot be applied retroactively. |
+| Input labelled implausibly far ahead | Rejected outside `[current, current + INPUT_LOOKAHEAD_TICKS]`, so a bogus tick cannot grow the queue forever. |
 | Duplicate / stale input | `remote_inputs` is tick-keyed with `setdefault`, so a resend cannot overwrite an accepted value. |
+| Late or duplicated snapshot | Rejected unless strictly newer than the newest accepted tick; applying an older one would rewind the client and corrupt the host-tick estimate. |
+| Out-of-order pong | Rejected unless its sequence is newer, so a late reply cannot regress the RTT. |
 | Unbounded queues | Tick maps are pruned 30 ticks behind the simulation. |
 | Snapshot flood | Receive is capped per poll and messages are priority-sorted (control/inputs before snapshots). |
 | Peer silence | `PEER_TIMEOUT` (5 s) → `disconnected`, surfaced to the scene. |

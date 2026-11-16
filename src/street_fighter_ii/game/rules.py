@@ -57,6 +57,9 @@ DEFAULT_MULTICAST_PORT = 42042
 DISCOVERY_INTERVAL = 0.5
 PEER_TIMEOUT = 5.0
 INPUT_DELAY_TICKS = 3
+#: How far ahead of the current tick a remote input may be labelled.
+#: Anything beyond this is rejected instead of sitting in the queue forever.
+INPUT_LOOKAHEAD_TICKS = 60
 SNAPSHOT_INTERVAL_TICKS = 2
 MAX_PACKET_BYTES = 1200
 PROTOCOL_VERSION = 2

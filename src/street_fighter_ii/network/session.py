@@ -17,6 +17,7 @@ from street_fighter_ii.core.input import NEUTRAL_FRAME, InputFrame, sanitize_mas
 from street_fighter_ii.game.match import Match, MatchSnapshot, Phase
 from street_fighter_ii.game.rules import (
     INPUT_DELAY_TICKS,
+    INPUT_LOOKAHEAD_TICKS,
     PEER_TIMEOUT,
     SNAPSHOT_INTERVAL_TICKS,
 )
@@ -54,6 +55,10 @@ class SessionBase:
         self.packets_in = 0
         self.packets_out = 0
         self.incompatible_packets = 0
+        # Tick-validation counters (see the resilience table in docs).
+        self.stale_snapshots = 0
+        self.rejected_inputs = 0
+        self.stale_pongs = 0
         self.stale_inputs = 0
         self.disconnected = False
         self.error = ""
@@ -144,9 +149,15 @@ class HostSession(SessionBase):
     def poll(self) -> None:
         for message in self._incoming():
             if isinstance(message, protocol.InputBatch):
+                horizon = self.match.tick + INPUT_LOOKAHEAD_TICKS
                 for tick, mask in zip(message.ticks, message.masks, strict=False):
-                    if tick >= self.match.tick:
+                    # Only ticks the simulation can still reach are queued;
+                    # past ticks are already decided and absurd future ticks
+                    # would grow the map forever.
+                    if self.match.tick <= tick <= horizon:
                         self.remote_inputs.setdefault(tick, sanitize_mask(mask))
+                    else:
+                        self.rejected_inputs += 1
             elif isinstance(message, protocol.Ping):
                 self._send(
                     protocol.Pong(
@@ -228,6 +239,7 @@ class ClientSession(SessionBase):
         self.input_delay = INPUT_DELAY_TICKS
         self.pending_ping: dict[int, float] = {}
         self.next_ping_sequence = 1
+        self.last_pong_sequence = 0
         self.running = False
 
     def join(self, fingerprint: str) -> None:
@@ -251,6 +263,16 @@ class ClientSession(SessionBase):
                 snapshot = message.state
                 if snapshot is None:
                     continue
+                newest = (
+                    self.last_snapshot.tick
+                    if self.last_snapshot is not None
+                    else self._applied_tick
+                )
+                if snapshot.tick <= newest:
+                    # Late/duplicated snapshot: applying it would rewind the
+                    # client and corrupt the host-tick estimate.
+                    self.stale_snapshots += 1
+                    continue
                 if not self.first_snapshot_tick:
                     self.first_snapshot_tick = snapshot.tick
                 self.last_snapshot = snapshot
@@ -258,6 +280,10 @@ class ClientSession(SessionBase):
                 self.snapshot_received_at = time.monotonic()
             elif isinstance(message, protocol.Pong):
                 now = time.monotonic()
+                if message.sequence <= self.last_pong_sequence:
+                    self.stale_pongs += 1
+                    continue
+                self.last_pong_sequence = message.sequence
                 if message.client_time in self.pending_ping:
                     self.pending_ping.pop(message.client_time, None)
                     # RTT is the only clock figure the scheduler needs: input
@@ -295,7 +321,7 @@ class ClientSession(SessionBase):
         # Only restore a *new* snapshot. Re-applying the same one every tick
         # re-forces the fighter FSM and restarts animations, which made attacks
         # render only their first frame on the client.
-        if snapshot.tick != self._applied_tick:
+        if snapshot.tick > self._applied_tick:
             match.restore(snapshot)
             self._applied_tick = snapshot.tick
         else:

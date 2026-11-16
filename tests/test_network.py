@@ -14,6 +14,7 @@ import msgspec
 from street_fighter_ii.core.input import Button, InputFrame, sanitize_mask
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, MatchSnapshot, ProjectileSnapshot
+from street_fighter_ii.game.rules import INPUT_LOOKAHEAD_TICKS
 from street_fighter_ii.network import protocol
 from street_fighter_ii.network.discovery import DiscoveryService
 from street_fighter_ii.network.session import ClientSession, HostSession
@@ -559,3 +560,124 @@ class VersionGateTests(unittest.TestCase):
         )
         self.assertIsNone(listener.ingest(stale, 1.0))
         self.assertEqual(listener.sorted_peers(), [])
+
+
+class TickValidationTests(unittest.TestCase):
+    """Packets are matched to simulation ticks; anything that cannot belong to
+    the current window is discarded instead of being applied late."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def setUp(self) -> None:
+        self.broker = Broker()
+        self.host_transport = InMemoryTransport(self.broker)
+        self.client_transport = InMemoryTransport(self.broker)
+        self.host_transport.open()
+        self.client_transport.open()
+        self.match = Match(self.characters["ryu"], self.characters["ken"])
+        self.host = HostSession(
+            self.host_transport, self.match, "h", "Host", "c", session_id="s"
+        )
+        self.client = ClientSession(self.client_transport, "c", "Client", "s", "h")
+
+    def deliver(self, message: protocol.Message) -> None:
+        """Send from the host socket so the client's socket receives it."""
+        self.host_transport.send(protocol.encode(message))
+
+    # -- snapshots -----------------------------------------------------------
+    def _snapshot_at(self, ticks: int):
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        for _ in range(ticks):
+            match.step(InputFrame(0), InputFrame(0))
+        return match.snapshot()
+
+    def test_stale_snapshot_is_discarded(self) -> None:
+        newer = self._snapshot_at(240)
+        older = self._snapshot_at(200)
+        self.deliver(
+            protocol.Snapshot(session="s", sender="h", tick=newer.tick, state=newer)
+        )
+        self.client.poll()
+        self.deliver(
+            protocol.Snapshot(session="s", sender="h", tick=older.tick, state=older)
+        )
+        self.client.poll()
+        self.assertEqual(self.client.last_snapshot.tick, newer.tick)
+        self.assertEqual(self.client.stale_snapshots, 1)
+
+    def test_duplicate_snapshot_is_not_restored_twice(self) -> None:
+        snapshot = self._snapshot_at(120)
+        self.deliver(
+            protocol.Snapshot(
+                session="s", sender="h", tick=snapshot.tick, state=snapshot
+            )
+        )
+        local = Match(self.characters["ryu"], self.characters["ken"])
+        self.client.poll()
+        self.client.apply(local)
+        applied = self.client._applied_tick
+        self.client.apply(local)
+        self.assertEqual(self.client._applied_tick, applied)
+
+    # -- inputs --------------------------------------------------------------
+    def _send_input(
+        self, ticks: tuple[int, ...], mask: int = int(Button.RIGHT)
+    ) -> None:
+        self.client_transport.send(
+            protocol.encode(
+                protocol.InputBatch(
+                    session="s", sender="c", ticks=ticks, masks=(mask,) * len(ticks)
+                )
+            )
+        )
+
+    def test_input_for_a_far_future_tick_is_rejected(self) -> None:
+        self.host.match.tick = 100
+        self._send_input((100 + INPUT_LOOKAHEAD_TICKS + 1,))
+        self.host.poll()
+        self.assertEqual(self.host.remote_inputs, {})
+        self.assertEqual(self.host.rejected_inputs, 1)
+
+    def test_input_for_a_past_tick_is_rejected(self) -> None:
+        self.host.match.tick = 100
+        self._send_input((99,))
+        self.host.poll()
+        self.assertEqual(self.host.remote_inputs, {})
+        self.assertEqual(self.host.rejected_inputs, 1)
+
+    def test_input_inside_the_window_is_queued(self) -> None:
+        self.host.match.tick = 100
+        self._send_input((103,))
+        self.host.poll()
+        self.assertEqual(self.host.remote_inputs, {103: int(Button.RIGHT)})
+
+    def test_duplicate_input_for_the_same_tick_keeps_the_first(self) -> None:
+        self.host.match.tick = 100
+        self._send_input((103,), mask=int(Button.RIGHT))
+        self._send_input((103,), mask=int(Button.LEFT))
+        self.host.poll()
+        self.assertEqual(self.host.remote_inputs[103], int(Button.RIGHT))
+
+    # -- pings ---------------------------------------------------------------
+    def test_stale_pong_is_ignored(self) -> None:
+        self.client.pending_ping[100.0] = 1
+        self.client.pending_ping[200.0] = 2
+        self.deliver(
+            protocol.Pong(
+                session="s", sender="h", sequence=2, client_time=200.0, host_time=1.0
+            )
+        )
+        self.client.poll()
+        first_rtt = self.client.rtt
+        self.deliver(
+            protocol.Pong(
+                session="s", sender="h", sequence=1, client_time=100.0, host_time=1.0
+            )
+        )
+        self.client.poll()
+        self.assertEqual(
+            self.client.rtt, first_rtt, "an older pong must not overwrite RTT"
+        )
+        self.assertEqual(self.client.stale_pongs, 1)
