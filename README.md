@@ -143,6 +143,8 @@ simulation; the client sends inputs and renders snapshots.
   and port a few times per second. The lobby lists compatible peers; incompatible
   builds are marked instead of being offered.
 * **Handshake** — `Join` → `JoinAck` → `Ready` → `Start(start_tick, delay)`.
+  The session id is the one the host already announced in discovery; both sides
+  filter every packet by it, so it must never be regenerated.
 * **Time sync** — four-timestamp `Ping`/`Pong` gives RTT and a clock offset; the
   start is scheduled against a future host tick.
 * **Input delay** — three ticks by default. Host and client label inputs with the
@@ -199,7 +201,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 96 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 101 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -209,11 +211,11 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `96 tests` — OK (collision geometry, movement direction for both players,
+* `101 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
-  snapshots, determinism, CPU legality, protocol, discovery, session scheduling,
-  scene/network integration, window letterboxing, round-winner state and
-  bitmap-font metrics).
+  snapshots, determinism, CPU legality, protocol, discovery, session-id
+  agreement, session scheduling, scene/network integration, window letterboxing,
+  round-winner state and bitmap-font metrics).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet

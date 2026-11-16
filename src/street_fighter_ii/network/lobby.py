@@ -209,6 +209,9 @@ class LobbyScene(Scene):
             peer_id=self.discovery.peer_id,
             name=self.discovery.name,
             client_peer=message.sender,
+            # Reuse the id this peer has been announcing, so the client's
+            # session filter accepts our packets.
+            session_id=self.discovery.session,
         )
         host._send(protocol.JoinAck(slot=1, fingerprint=self.discovery.fingerprint))
         host.start()

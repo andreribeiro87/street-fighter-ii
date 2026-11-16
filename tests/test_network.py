@@ -147,7 +147,13 @@ class SessionTests(unittest.TestCase):
         self.client_transport.open()
         match = Match(self.characters["ryu"], self.characters["ken"])
         self.host = HostSession(
-            self.host_transport, match, "host-id", "Host", "client-id", input_delay=3
+            self.host_transport,
+            match,
+            "host-id",
+            "Host",
+            "client-id",
+            session_id="test-session",
+            input_delay=3,
         )
         self.client = ClientSession(
             self.client_transport,
@@ -259,8 +265,8 @@ class ClockTests(unittest.TestCase):
         client_transport.open()
         characters = load_characters()
         match = Match(characters["ryu"], characters["ken"])
-        host = HostSession(host_transport, match, "h", "H", "c")
-        client = ClientSession(client_transport, "c", "C", host.session_id, "h")
+        host = HostSession(host_transport, match, "h", "H", "c", session_id="s")
+        client = ClientSession(client_transport, "c", "C", "s", "h")
         client.tick_ping()
         host.poll()
         client.poll()
@@ -270,3 +276,184 @@ class ClockTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionIdAgreementTests(unittest.TestCase):
+    """Regression: the host generated a fresh session id instead of using the
+    one it advertised, so both sides filtered out every packet.
+
+    The client learns the session id from the discovery announcement and filters
+    on it; if the host invents a different id when accepting the join, the match
+    silently never starts.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def setUp(self) -> None:
+        self.broker = Broker()
+        self.host_transport = InMemoryTransport(self.broker)
+        self.client_transport = InMemoryTransport(self.broker)
+        self.host_transport.open()
+        self.client_transport.open()
+        self.discovery = DiscoveryService(self.host_transport, "Host")
+
+    def test_host_uses_the_advertised_session_id(self) -> None:
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        host = HostSession(
+            self.host_transport,
+            match,
+            "host-id",
+            "Host",
+            "client-id",
+            session_id=self.discovery.session,
+        )
+        self.assertEqual(host.session_id, self.discovery.session)
+
+    def test_announced_and_session_ids_agree_end_to_end(self) -> None:
+        # Client learns the id exactly the way the lobby does: from discovery.
+        self.discovery.announce(0.0, force=True)
+        listener = DiscoveryService(self.client_transport, "Client")
+        peer = listener.ingest(protocol.decode(self.client_transport.receive()[0]), 1.0)
+        assert peer is not None
+
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        host = HostSession(
+            self.host_transport,
+            match,
+            "host-id",
+            "Host",
+            "client-id",
+            session_id=self.discovery.session,
+        )
+        client = ClientSession(
+            self.client_transport, "client-id", "Client", peer.session, "host-id"
+        )
+        self.assertEqual(host.session_id, client.session_id)
+
+    def test_packets_are_accepted_after_handshake(self) -> None:
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        host = HostSession(
+            self.host_transport,
+            match,
+            "host-id",
+            "Host",
+            "client-id",
+            session_id=self.discovery.session,
+        )
+        client = ClientSession(
+            self.client_transport,
+            "client-id",
+            "Client",
+            self.discovery.session,
+            "host-id",
+        )
+        host._send(protocol.JoinAck(slot=1))
+        host.start()
+        client.join("fp")
+        for _ in range(5):
+            client.poll()
+        self.assertTrue(client.running, "client never accepted the Start packet")
+
+        for _ in range(20):
+            host.tick()
+        client.poll()
+        self.assertIsNotNone(client.last_snapshot, "no snapshot survived the filter")
+        self.assertGreater(client.packets_in, 0)
+        self.assertGreater(host.packets_in, 0, "host dropped every client packet")
+
+    def test_mismatched_session_is_still_rejected(self) -> None:
+        match = Match(self.characters["ryu"], self.characters["ken"])
+        host = HostSession(
+            self.host_transport,
+            match,
+            "host-id",
+            "Host",
+            "client-id",
+            session_id="session-a",
+        )
+        client = ClientSession(
+            self.client_transport, "client-id", "Client", "session-b", "host-id"
+        )
+        host._send(protocol.JoinAck(slot=1))
+        client.poll()
+        self.assertFalse(client.running, "a foreign session must not be accepted")
+
+
+class LobbyHandshakeTests(unittest.TestCase):
+    """The lobby path must produce two sessions that agree on the session id."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def _lobby(self, app, transport):
+        from street_fighter_ii.network.lobby import LobbyScene
+
+        scene = LobbyScene(app)
+        scene.transport = transport
+        scene.discovery.transport = transport
+        return scene
+
+    def test_lobby_join_and_accept_agree_on_session(self) -> None:
+        import os
+
+        os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        import pygame
+
+        pygame.init()
+        pygame.display.set_mode((1, 1))
+
+        from street_fighter_ii.engine.headless import HeadlessEngine
+        from street_fighter_ii.game.app import App, AppConfig
+        from street_fighter_ii.game.assets import AssetCatalogue
+        from street_fighter_ii.game.rules import LOGICAL_HEIGHT, LOGICAL_WIDTH
+
+        broker = Broker()
+        host_transport = InMemoryTransport(broker)
+        client_transport = InMemoryTransport(broker)
+        host_transport.open()
+        client_transport.open()
+
+        engine = HeadlessEngine()
+        engine.open("test", LOGICAL_WIDTH, LOGICAL_HEIGHT)
+        assets = AssetCatalogue(engine)
+        assets.load()
+        app = App(engine, assets, AppConfig(mode="network"))
+
+        host_lobby = self._lobby(app, host_transport)
+        client_lobby = self._lobby(app, client_transport)
+        host_lobby.discovery.peer_id = "aaaa"
+        client_lobby.discovery.peer_id = "bbbb"
+
+        host_lobby.discovery.announce(0.0, force=True)
+        client_lobby.discovery.announce(0.0, force=True)
+        for packet in client_transport.receive():
+            client_lobby.discovery.ingest(protocol.decode(packet), 1.0)
+        for packet in host_transport.receive():
+            host_lobby.discovery.ingest(protocol.decode(packet), 1.0)
+
+        client_lobby.index = 0
+        client_lobby._join_selected()
+        client_scene = app._pending_scene
+        assert client_scene is not None
+        client = client_scene.driver.client
+
+        for packet in host_transport.receive():
+            message = protocol.decode(packet)
+            if isinstance(message, protocol.Join):
+                host_lobby._accept_join(message)
+        host_scene = app._pending_scene
+        assert host_scene is not None
+        host = host_scene.driver.host
+
+        self.assertEqual(host.session_id, client.session_id)
+
+        for _ in range(40):
+            client.poll()
+            host.tick()
+        client.poll()
+        self.assertTrue(client.running)
+        self.assertIsNotNone(client.last_snapshot)
+        self.assertGreater(host.packets_in, 0)

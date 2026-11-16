@@ -48,10 +48,10 @@ def main() -> int:
 
     characters = load_characters()
     match = Match(characters["ryu"], characters["ken"])
-    host = HostSession(host_transport, match, "host-id", "Host", "client-id")
-    client = ClientSession(
-        client_transport, "client-id", "Client", host.session_id, "host-id"
+    host = HostSession(
+        host_transport, match, "host-id", "Host", "client-id", session_id="smoke"
     )
+    client = ClientSession(client_transport, "client-id", "Client", "smoke", "host-id")
 
     host._send(protocol.JoinAck(slot=1, fingerprint=rules_fingerprint()))
     host.start()

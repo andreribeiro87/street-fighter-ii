@@ -181,6 +181,11 @@ Host                                          Client
 * Discovery carries a rules fingerprint; incompatible peers are listed as such
   instead of being joinable. Only the lower peer id initiates a join, which makes
   the host election deterministic.
+* The **session id is created once**, by `DiscoveryService`, and announced. The
+  host adopts that same id when it accepts a join (`HostSession(session_id=...)`)
+  and the client takes it from the peer record. Both sides drop any packet whose
+  session differs, so regenerating the id on either side silently kills the
+  match — there is exactly one source for it.
 * All traffic is bounded (1200 bytes), typed (msgspec MessagePack) and validated
   on version/session before touching state.
 

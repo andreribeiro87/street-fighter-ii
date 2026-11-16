@@ -10,7 +10,6 @@ input labels stay aligned even when the two machines' monotonic clocks differ.
 from __future__ import annotations
 
 import time
-import uuid
 
 import msgspec
 
@@ -113,9 +112,13 @@ class HostSession(SessionBase):
         peer_id: str,
         name: str,
         client_peer: str,
+        session_id: str,
         input_delay: int = INPUT_DELAY_TICKS,
     ) -> None:
-        super().__init__(transport, f"sf2-{uuid.uuid4().hex[:8]}", peer_id, name)
+        # The session id must be the one already advertised in discovery: the
+        # client filters every packet by it, so generating a fresh id here makes
+        # both sides silently drop each other's traffic.
+        super().__init__(transport, session_id, peer_id, name)
         self.match = match
         self.client_peer = client_peer
         self.input_delay = input_delay

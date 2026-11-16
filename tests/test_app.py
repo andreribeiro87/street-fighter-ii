@@ -106,7 +106,9 @@ class NetworkFightTests(AppHarness):
         characters = load_characters()
         self.host_match = Match(characters["ryu"], characters["ken"])
         self.client_match = Match(characters["ryu"], characters["ken"])
-        self.host = HostSession(self.host_transport, self.host_match, "h", "Host", "c")
+        self.host = HostSession(
+            self.host_transport, self.host_match, "h", "Host", "c", session_id="s"
+        )
         self.client = ClientSession(
             self.client_transport, "c", "Client", self.host.session_id, "h"
         )
