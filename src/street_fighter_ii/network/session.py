@@ -49,7 +49,6 @@ class SessionBase:
         self.session_id = session_id
         self.peer_id = peer_id
         self.name = name
-        self.clock_offset = 0.0  # host_time - local_time
         self.rtt = 0.0
         self.last_peer_activity = time.monotonic()
         self.packets_in = 0
@@ -261,8 +260,9 @@ class ClientSession(SessionBase):
                 now = time.monotonic()
                 if message.client_time in self.pending_ping:
                     self.pending_ping.pop(message.client_time, None)
+                    # RTT is the only clock figure the scheduler needs: input
+                    # ticks are estimated from snapshot arrival, not wall clocks.
                     self.rtt = max(0.0, now - message.client_time)
-                    self.clock_offset = (message.host_time - now) + self.rtt / 2
             elif isinstance(message, protocol.Leave):
                 self.disconnected = True
 
