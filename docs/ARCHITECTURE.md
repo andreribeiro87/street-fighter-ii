@@ -158,17 +158,43 @@ their patterns overlap.
 
 ## Network
 
-```
-Host                                          Client
- │  Discovery (multicast, every 0.5 s)          │
- │◄────────────── Join(fp, name) ───────────────│
- │────────────── JoinAck(slot, fp) ────────────►│
- │◄────────────── Ready ────────────────────────│
- │────────────── Start(tick, delay) ───────────►│
- │                                              │
- │  InputBatch(tick → mask) ◄───────────────────│   target = estimate + delay
- │  Snapshot(state) ───────────────────────────►│   restore + render
- │  Ping/Pong (clock offset, RTT) ◄────────────►│
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as Host (authority)
+    participant G as Multicast group
+    participant C as Client
+
+    Note over H,G: Discovery — each peer announces every 0.5 s (TTL 1)
+    H->>G: Discovery(name, session, fingerprint)
+    G->>C: Discovery
+    C->>G: Join(fingerprint)
+    G->>H: Join
+    H->>G: JoinAck(slot=1)
+    G->>C: JoinAck
+    C->>G: Ready
+    G->>H: Ready
+    H->>G: Start(start_tick, input_delay=3)
+    G->>C: Start
+
+    Note over H,C: Match running — host simulates at 60 Hz, snapshots every 2 ticks
+    loop Every tick
+        C->>G: InputBatch(ticks = est+delay … est+delay+2, mask)
+        G->>H: InputBatch
+        H->>H: inputs[tick] → Match.step → MatchSnapshot
+        H->>G: Snapshot(tick, MatchSnapshot)
+        G->>C: Snapshot
+        C->>C: restore() if tick is new, else advance_animations()
+    end
+
+    loop Every second
+        C->>G: Ping(seq, client_time)
+        G->>H: Ping
+        H->>G: Pong(seq, client_time, host_time, host_tick)
+        G->>C: Pong → RTT
+    end
+
+    Note over H,C: Any silence > 5 s → disconnected on both sides
 ```
 
 * The host runs the only simulation; the client restores snapshots (every two
@@ -182,8 +208,9 @@ Host                                          Client
 * **Input routing** — the host reads player 1's key map (WASD) and the client
   reads player 2's (arrows); `NetworkDriver.player` decides which. The scene
   adopts the driver's `KeyboardState` rather than creating its own, otherwise
-  events land in one object while the controller reads another. There is no rollback: a late snapshot shows as a
-  brief step in motion rather than a re-simulated correction.
+  events land in one object while the controller reads another. There is no
+  rollback: a late snapshot shows as a brief step in motion rather than a
+  re-simulated correction.
 * Inputs are labelled with the tick they apply to. The host delays its own input
   by the same three ticks and schedules remote input into a tick-indexed map.
 * A missing input holds movement/guard but strips attack bits, so a lost datagram
@@ -196,6 +223,8 @@ Host                                          Client
   and the client takes it from the peer record. Both sides drop any packet whose
   session differs, so regenerating the id on either side silently kills the
   match — there is exactly one source for it.
+* Ping/pong measures **RTT only**. Input ticks are estimated from snapshot
+  arrival plus elapsed wall-clock, not from a synchronised clock offset.
 * All traffic is bounded (1200 bytes), typed (msgspec MessagePack) and validated
   on version/session before touching state.
 
