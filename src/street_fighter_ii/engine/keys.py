@@ -13,6 +13,7 @@ KEY_ESCAPE = "escape"
 KEY_SPACE = "space"
 KEY_BACKSPACE = "backspace"
 KEY_TAB = "tab"
+KEY_F1 = "f1"
 
 P1_KEYS = {
     KEY_LEFT: "a",
@@ -58,4 +59,5 @@ DISPLAY_NAMES = {
     KEY_SPACE: "Space",
     KEY_BACKSPACE: "Backspace",
     KEY_TAB: "Tab",
+    KEY_F1: "F1",
 }

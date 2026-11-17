@@ -17,6 +17,7 @@ from street_fighter_ii.engine.keys import (
     KEY_DOWN,
     KEY_ENTER,
     KEY_ESCAPE,
+    KEY_F1,
     KEY_LEFT,
     KEY_RIGHT,
     KEY_SPACE,
@@ -61,6 +62,7 @@ _KEY_TABLE = {
     pygame.K_SPACE: KEY_SPACE,
     pygame.K_BACKSPACE: KEY_BACKSPACE,
     pygame.K_TAB: KEY_TAB,
+    pygame.K_F1: KEY_F1,
 }
 
 

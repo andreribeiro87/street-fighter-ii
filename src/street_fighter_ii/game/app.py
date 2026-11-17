@@ -240,6 +240,7 @@ class TitleScene(MenuScene):
         if index == 2:
             from street_fighter_ii.network.lobby import LobbyScene
 
+            config.mode = "network"
             self.app.set_scene(LobbyScene(self.app))
             return
         config.mode = "cpu" if index == 0 else "local"
@@ -397,7 +398,10 @@ class FightScene(Scene):
         self.driver.close()
 
     def handle_event(self, event: InputEvent) -> None:
-        if event.kind == "focus_lost" and self.app.config.mode != "network":
+        # A network match must never pause: pausing stops poll(), which looks
+        # like peer silence and trips the disconnect timeout. Keyed off the
+        # scene's role rather than config.mode, which menus can get wrong.
+        if event.kind == "focus_lost" and self.role != "network":
             self.paused = True
         elif event.kind == "focus_gained":
             self.paused = False
@@ -416,11 +420,11 @@ class FightScene(Scene):
         elif event.key == "f1":
             self.show_debug = not self.show_debug
             self.renderer.debug = self.show_debug
-        elif event.key == "p" and self.app.config.mode != "network":
+        elif event.key == "p" and self.role != "network":
             self.paused = not self.paused
 
     def tick(self) -> None:
-        if self.paused:
+        if self.paused and self.role != "network":
             self.keyboard.consume_latch()
             return
         self.driver.advance(self.match)

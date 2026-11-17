@@ -341,3 +341,63 @@ class ClientIdleAnimationTests(NetworkInputTests):
         self.assertEqual(
             clone.fighters[0].anim.elapsed, snapshot.fighters[0].anim_elapsed
         )
+
+
+class NetworkPauseTests(NetworkInputTests):
+    """Regression: a network client paused on focus loss and then timed out.
+
+    ``FightScene`` decided pausing from ``config.mode``; entering the lobby from
+    the menu never set it to "network", so clicking the other window paused the
+    client. Pausing skips ``driver.advance``, so ``poll()`` never ran and after
+    ``PEER_TIMEOUT`` the session reported a disconnect.
+    """
+
+    def test_focus_loss_does_not_pause_a_network_match(self) -> None:
+        self.host_scene.handle_event(InputEvent("focus_lost"))
+        self.client_scene.handle_event(InputEvent("focus_lost"))
+        self.assertFalse(self.client_scene.paused)
+        self.assertFalse(self.host_scene.paused)
+
+    def test_client_keeps_receiving_after_focus_loss(self) -> None:
+        self.run_ticks(40)
+        self.client_scene.handle_event(InputEvent("focus_lost"))
+        before = self.client.packets_in
+        self.run_ticks(40)
+        self.assertGreater(self.client.packets_in, before)
+        self.assertFalse(self.client.disconnected)
+
+    def test_pause_key_is_ignored_in_network_matches(self) -> None:
+        self.client_scene.handle_event(InputEvent("key_down", "p"))
+        self.assertFalse(self.client_scene.paused)
+
+    def test_local_matches_still_pause_on_focus_loss(self) -> None:
+        characters = load_characters()
+        scene = FightScene(self.app, characters["ryu"], characters["ken"])
+        scene.handle_event(InputEvent("focus_lost"))
+        self.assertTrue(scene.paused, "offline play should still pause")
+
+    def test_menu_entry_sets_network_mode(self) -> None:
+        self.app.config.mode = "cpu"
+        title = TitleScene(self.app)
+        title.activate(2)
+        self.assertEqual(self.app.config.mode, "network")
+
+
+class DebugToggleTests(AppHarness):
+    """F1 must reach the scene: the engine key table previously had no F1."""
+
+    def test_f1_toggles_collision_boxes(self) -> None:
+        characters = load_characters()
+        scene = FightScene(self.app, characters["ryu"], characters["ken"])
+        self.assertFalse(scene.renderer.debug)
+        scene.handle_event(InputEvent("key_down", "f1"))
+        self.assertTrue(scene.renderer.debug)
+        scene.handle_event(InputEvent("key_down", "f1"))
+        self.assertFalse(scene.renderer.debug)
+
+    def test_engine_maps_f1_to_a_logical_key(self) -> None:
+        import pygame
+
+        from street_fighter_ii.engine import pygame_engine
+
+        self.assertEqual(pygame_engine._KEY_TABLE.get(pygame.K_F1), "f1")

@@ -205,6 +205,10 @@ sequenceDiagram
   Between snapshots the client calls `Match.advance_animations()`, which ticks
   sprite animation without touching combat or movement — the client does not
   simulate, but it still has to play looping animations.
+* **No pausing in network matches.** Pausing skips `driver.advance`, which
+  stops `poll()`; the peer then looks silent and the disconnect timeout fires.
+  `FightScene` keys this off its own `role`, not `config.mode`, because menus
+  can leave that field stale.
 * **Input routing** — the host reads player 1's key map (WASD) and the client
   reads player 2's (arrows); `NetworkDriver.player` decides which. The scene
   adopts the driver's `KeyboardState` rather than creating its own, otherwise
