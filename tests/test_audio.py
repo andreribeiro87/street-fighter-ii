@@ -20,7 +20,7 @@ from street_fighter_ii.game.app import (
     TitleScene,
 )
 from street_fighter_ii.game.assets import AssetCatalogue
-from street_fighter_ii.game.audio import AudioDirector, MatchAudio
+from street_fighter_ii.game.audio import MOVE_VOICES, AudioDirector, MatchAudio
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Phase
 from street_fighter_ii.game.rules import (
@@ -194,6 +194,19 @@ class MatchAudioTests(unittest.TestCase):
         speaker.sync(match)
         speaker.sync(match)
         self.assertEqual(_cues(self.engine).count("voice.ko"), 1)
+
+    def test_every_special_move_has_a_voice(self) -> None:
+        for move_id in ("hadouken", "mini_hadouken", "shoryuken", "tatsumaki"):
+            self.assertIn(move_id, MOVE_VOICES)
+
+    def test_the_mini_fireball_plays_the_hadouken_voice(self) -> None:
+        ryu = _fighter()
+        match = _match(Phase.FIGHTING, fighters=[ryu, _fighter(key="ken")])
+        speaker = MatchAudio(self.audio)
+        speaker.sync(match)
+        ryu.move = SimpleNamespace(id="mini_hadouken")
+        speaker.sync(match)
+        self.assertIn("voice.hadouken", _cues(self.engine))
 
 
 class SceneAudioTests(unittest.TestCase):

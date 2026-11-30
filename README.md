@@ -55,6 +55,7 @@ uv run street-fighter-ii                  # console script
 | Move | Input | Ryu | Ken |
 | --- | --- | --- | --- |
 | Hadouken (fireball) | `↓ ↘ →` + any punch | stronger, slower | weaker, faster |
+| Mini fireball | `↓ ↘ →` + any kick | 4×4 px, 48 px/tick | same |
 | Shoryuken (dragon punch) | `→ ↓ ↘` + any punch | one-hit knockdown | stronger, longer leap |
 | Tatsumaki (hurricane kick) | `↓ ↙ ←` + any kick | knocks down | more hits |
 | Throw | close, `←/→` + medium/heavy punch or kick | ✓ | ✓ |
@@ -62,6 +63,11 @@ uv run street-fighter-ii                  # console script
 Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
 crouching guard stops low attacks but loses to jump-ins. Specials chip a little
 health through guard. Best of three rounds, 99-second timer.
+
+The mini fireball is deliberately tiny and fast: it can sit on either side of a
+body at consecutive ticks, so a point-in-time overlap would miss it. The hit is
+found by the swept SAT in `collision/ccd.py`, and `tests/test_collision.py`
+pins that exact case.
 
 ## Sound
 
@@ -76,7 +82,7 @@ reactions:
 | Round result | "You win" / "You lose" / "Perfect!" (split clips queued back to back) and `13-end-battle` |
 | Match result | `16-ranking` fanfare, or `15-game-over` when the local player lost |
 | Select cursor | Japan/USA call for the highlighted fighter |
-| Hadouken, Shoryuken, Tatsumaki, throw | the matching fighter voice |
+| Hadouken / mini fireball, Shoryuken, Tatsumaki, throw | the matching fighter voice |
 | K.O. | the K.O. voice |
 
 `background/` tracks are streamed and looped per state; `announcer/` and
@@ -152,7 +158,9 @@ during a move's active frames.
 4. **SAT** (`collision/sat.py`) — authoritative overlap, contact normal and
    penetration, including touching and containment.
 5. **CCD** (`collision/ccd.py`) — swept SAT over each pair's translation, so a
-   fast limb or fireball cannot tunnel through a hurtbox between ticks.
+   fast limb or fireball cannot tunnel through a hurtbox between ticks. The
+   mini fireball is the stress case: 4×4 px at 48 px/tick leaves no end-of-tick
+   overlap on some trajectories, and the sweep still reports the hit.
 
 `tools/render_preview.py` and `F1` draw the live boxes. The suite cross-checks
 GJK distance against an independent polygon-distance implementation and the broad
@@ -230,7 +238,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 174 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 181 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -240,7 +248,7 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `174 tests` — OK (collision geometry, movement direction for both players,
+* `181 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
@@ -248,7 +256,7 @@ Last run on this machine:
   pause/input routing, session scheduling, scene/network integration, debug
   overlay toggling, window letterboxing, round-winner state, bitmap-font
   metrics, the audio cue state machine, round-call ordering and the volume
-  settings scene).
+  settings scene, the QCF+kick mini fireball and the tiny-projectile CCD sweep).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fighting rounds=[0, 0] health=(66,76)`
   (CPU traders land hits).
@@ -260,6 +268,9 @@ Last run on this machine:
   on one channel, the settings menu moved the live music volume 0.5 → 0.4, and
   a full CPU match ran intro → two round results → match over without a mixer
   error.
+* Mini fireball smoke (SDL dummy video): QCF+MK produced `mini_hadouken`, its
+  4×4 ball moved 48 px in one tick, and the rendered frame showed the streak
+  and bright core.
 
 A two-*machine* LAN session was not available here, so the transport was
 exercised with real multicast sockets both in-process and across **two OS

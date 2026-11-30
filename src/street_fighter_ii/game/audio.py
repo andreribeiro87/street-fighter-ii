@@ -85,6 +85,7 @@ CHARACTER_COUNTRY: dict[str, str] = {
 
 MOVE_VOICES: dict[str, str] = {
     "hadouken": "voice.hadouken",
+    "mini_hadouken": "voice.hadouken",
     "shoryuken": "voice.shoryuken",
     "tatsumaki": "voice.tatsumaki",
     "throw_punch": "voice.throw.1",
