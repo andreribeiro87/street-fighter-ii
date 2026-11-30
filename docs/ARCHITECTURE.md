@@ -29,7 +29,7 @@ is author-time only.
 open / close / poll_events / now / delay
 load_image / load_bitmap_font / load_sound / begin_frame
 draw_image / draw_rect / draw_ellipse / draw_text / measure_text / end_frame
-play_sound / play_music / stop_music
+play_sound / play_sound_pair / play_music / stop_music / set_music_volume
 ```
 
 Text is drawn with the arcade's 8×8 bitmap font (`assets/sprites/34-game-text-fonts.png`,
@@ -89,6 +89,18 @@ entering `ko` fires the K.O. voice. Sampling instead of subscribing to the
 event bus is deliberate — the network client restores snapshots and never runs
 the simulation, so a bus-only listener would leave it silent. Edge-triggering
 keeps every cue to once per transition.
+
+Round calls are split across clips: `round.wav` then the spoken number
+(`1.wav`…), and only the deciding third round (2 × rounds − 1) uses
+`final.wav`. Round results queue `you.wav` + `win.wav`/`lose.wav` through
+`play_sound_pair`, which uses one mixer channel so the second clip follows the
+first instead of overlapping it; `perfect.wav` replaces the phrase on a
+flawless round.
+
+`SettingsScene` (title screen) exposes music and effect volumes in 10% steps:
+`AudioDirector.set_music_volume` clamps the value and pushes it to the playing
+track through `Engine.set_music_volume`, so the change is audible immediately;
+effect volume applies to the next effect. Values are session-only.
 
 `PygameEngine` owns the mixer (effects preloaded, music streamed); when the host
 has no audio device the mixer stays uninitialised and every audio call is a
@@ -316,7 +328,7 @@ an oversized message is refused at encode time.
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
-| `tests/test_audio.py` | cue loading, idempotent music switching, phase/announcer/voice cues, scene music wiring |
+| `tests/test_audio.py` | cue loading, idempotent music switching, round-call order, win/lose phrases, volume settings, phase/announcer/voice cues, scene music wiring |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast
 sockets.

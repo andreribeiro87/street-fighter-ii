@@ -10,11 +10,13 @@ from types import SimpleNamespace
 from street_fighter_ii.engine.base import InputEvent
 from street_fighter_ii.engine.headless import HeadlessEngine
 from street_fighter_ii.game.app import (
+    VOLUME_STEP,
     App,
     AppConfig,
     CharacterSelectScene,
     FightScene,
     ResultsScene,
+    SettingsScene,
     TitleScene,
 )
 from street_fighter_ii.game.assets import AssetCatalogue
@@ -75,6 +77,7 @@ class AudioDirectorTests(unittest.TestCase):
 
     def test_supplied_files_register_as_cues(self) -> None:
         self.assertIn("announcer.fight", self.engine.sounds)
+        self.assertIn("announcer.1", self.engine.sounds)
         self.assertIn("voice.hadouken", self.engine.sounds)
         self.assertIn("music.ryu", self.audio.music_files)
         self.assertIn("music.title", self.audio.music_files)
@@ -93,6 +96,19 @@ class AudioDirectorTests(unittest.TestCase):
         )
         self.assertEqual(self.engine.music, "music.select")
 
+    def test_music_volume_updates_the_playing_track(self) -> None:
+        self.audio.music("music.title")
+        self.audio.set_music_volume(0.2)
+        self.assertAlmostEqual(self.audio.music_volume, 0.2)
+        self.assertAlmostEqual(self.engine.music_volume, 0.2)
+        self.assertEqual(self.engine.music, "music.title")
+
+    def test_volumes_clamp_to_the_valid_range(self) -> None:
+        self.audio.set_music_volume(4.0)
+        self.audio.set_sfx_volume(-2.0)
+        self.assertAlmostEqual(self.audio.music_volume, 1.0)
+        self.assertAlmostEqual(self.audio.sfx_volume, 0.0)
+
     def test_a_missing_sound_tree_is_silent(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             audio = AudioDirector(self.engine, Path(directory))
@@ -110,15 +126,22 @@ class MatchAudioTests(unittest.TestCase):
         self.audio = AudioDirector(self.engine)
         self.audio.load()
 
-    def test_round_one_plays_the_round_call_over_the_intro(self) -> None:
+    def test_round_one_plays_round_then_one_over_the_intro(self) -> None:
         MatchAudio(self.audio).sync(_match(Phase.COUNTDOWN))
-        self.assertIn("announcer.round", _cues(self.engine))
+        self.assertEqual(_cues(self.engine), ["announcer.round", "announcer.1"])
         self.assertEqual(self.engine.music_plays[-1], ("music.round_start", False))
 
-    def test_the_deciding_round_is_announced_as_final(self) -> None:
-        MatchAudio(self.audio).sync(_match(Phase.COUNTDOWN, wins=(1, 0)))
-        self.assertIn("announcer.final", _cues(self.engine))
-        self.assertNotIn("announcer.round", _cues(self.engine))
+    def test_round_two_plays_round_then_two_and_is_not_final(self) -> None:
+        MatchAudio(self.audio).sync(
+            _match(Phase.COUNTDOWN, wins=(1, 0), round_number=2)
+        )
+        self.assertEqual(_cues(self.engine), ["announcer.round", "announcer.2"])
+
+    def test_only_the_deciding_third_round_is_announced_as_final(self) -> None:
+        MatchAudio(self.audio).sync(
+            _match(Phase.COUNTDOWN, wins=(1, 1), round_number=3)
+        )
+        self.assertEqual(_cues(self.engine), ["announcer.final"])
 
     def test_fight_call_and_fighter_theme_follow_the_countdown(self) -> None:
         match = _match(Phase.COUNTDOWN)
@@ -135,14 +158,14 @@ class MatchAudioTests(unittest.TestCase):
         MatchAudio(self.audio).sync(
             _match(Phase.ROUND_OVER, fighters=[winner, loser], round_winner=0)
         )
-        self.assertIn("announcer.win", _cues(self.engine))
+        self.assertEqual(_cues(self.engine), ["announcer.you", "announcer.win"])
         self.assertEqual(self.engine.music_plays[-1], ("music.round_end", False))
 
         self.engine.sound_plays.clear()
         MatchAudio(self.audio, perspective=1).sync(
             _match(Phase.ROUND_OVER, fighters=[winner, loser], round_winner=0)
         )
-        self.assertIn("announcer.lose", _cues(self.engine))
+        self.assertEqual(_cues(self.engine), ["announcer.you", "announcer.lose"])
 
     def test_a_flawless_round_is_announced_as_perfect(self) -> None:
         MatchAudio(self.audio).sync(
@@ -153,7 +176,7 @@ class MatchAudioTests(unittest.TestCase):
             )
         )
         self.assertIn("announcer.perfect", _cues(self.engine))
-        self.assertNotIn("announcer.win", _cues(self.engine))
+        self.assertNotIn("announcer.you", _cues(self.engine))
 
     def test_move_and_ko_voices_fire_once_per_edge(self) -> None:
         ryu = _fighter()
@@ -217,6 +240,61 @@ class SceneAudioTests(unittest.TestCase):
 
         scene.exit()
         self.assertIsNone(self.engine.music)
+
+
+class SettingsSceneTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = _engine()
+        self.assets = AssetCatalogue(self.engine)
+        self.assets.load()
+        self.app = App(self.engine, self.assets, AppConfig(mode="cpu"))
+
+    def test_title_menu_opens_settings_and_escape_returns(self) -> None:
+        title = TitleScene(self.app)
+        title.activate(title.options.index("Settings"))
+        self.app._apply_pending()
+        self.assertIsInstance(self.app.scene, SettingsScene)
+        scene = self.app.scene
+        assert isinstance(scene, SettingsScene)
+        scene.handle_event(InputEvent("key_down", "escape"))
+        self.app._apply_pending()
+        self.assertIsInstance(self.app.scene, TitleScene)
+
+    def test_a_and_d_adjust_music_and_effects(self) -> None:
+        scene = SettingsScene(self.app)
+        scene.enter()
+        audio = self.assets.audio
+        music_start = audio.music_volume
+        scene.handle_event(InputEvent("key_down", "d"))
+        self.assertAlmostEqual(audio.music_volume, min(1.0, music_start + VOLUME_STEP))
+        self.assertAlmostEqual(self.engine.music_volume, audio.music_volume)
+
+        scene.handle_event(InputEvent("key_down", "s"))  # sound effects row
+        effects_start = audio.sfx_volume
+        scene.handle_event(InputEvent("key_down", "a"))
+        self.assertAlmostEqual(audio.sfx_volume, max(0.0, effects_start - VOLUME_STEP))
+        self.assertAlmostEqual(audio.music_volume, min(1.0, music_start + VOLUME_STEP))
+
+    def test_settings_clamp_the_volumes(self) -> None:
+        scene = SettingsScene(self.app)
+        scene.enter()
+        audio = self.assets.audio
+        for _ in range(20):
+            scene.handle_event(InputEvent("key_down", "a"))
+        self.assertEqual(audio.music_volume, 0.0)
+        for _ in range(20):
+            scene.handle_event(InputEvent("key_down", "d"))
+        self.assertEqual(audio.music_volume, 1.0)
+        scene.handle_event(InputEvent("key_down", "s"))
+        for _ in range(20):
+            scene.handle_event(InputEvent("key_down", "d"))
+        self.assertEqual(audio.sfx_volume, 1.0)
+
+    def test_settings_render(self) -> None:
+        scene = SettingsScene(self.app)
+        scene.enter()
+        scene.render()
+        self.assertGreater(self.engine.frames, 0)
 
 
 if __name__ == "__main__":

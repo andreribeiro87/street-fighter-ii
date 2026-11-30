@@ -71,6 +71,9 @@ class Engine(ABC):
     def play_sound(self, asset_id: str, *, volume: float = 1.0) -> None:
         """Play a preloaded effect once (no-op when the id is unknown)."""
 
+    def play_sound_pair(self, first: str, second: str, *, volume: float = 1.0) -> None:
+        """Play two preloaded effects back to back (e.g. "you" then "win")."""
+
     def play_music(
         self,
         asset_id: str,
@@ -83,6 +86,9 @@ class Engine(ABC):
 
     def stop_music(self) -> None:
         """Stop the current background track."""
+
+    def set_music_volume(self, volume: float) -> None:
+        """Set the volume of the current track without restarting it."""
 
     # -- frame drawing -------------------------------------------------------
     @abstractmethod

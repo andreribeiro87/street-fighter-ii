@@ -7,12 +7,13 @@ that maps those files to game cues:
   round intro, the round result, game over, the victory fanfare and the two
   fighter themes;
 * ``announcer/``   event calls (round, final round, fight, win, lose, perfect)
-  and the ``countries/`` clips used by the select screen;
+  plus the numbered round clips and the ``countries/`` clips used by the
+  select screen;
 * ``characters/``  fighter voices: the generic ``male`` clips for throws and a
   K.O., and the ``shoto`` calls Ryu and Ken share.
 
-The nine ``announcer/N.wav`` clips are unnamed in the source rip, so they are
-deliberately left unused instead of guessed at.
+The source rip leaves ``announcer/1.wav``–``9.wav`` unnamed; they are the spoken
+round numbers, played after the "round" call ("round", "one"; "round", "two").
 
 Playback goes through the engine's audio surface only, so the headless engine
 records every cue for tests and a machine without an audio device simply plays
@@ -49,9 +50,19 @@ SFX_FILES: dict[str, str] = {
     "announcer.round": "announcer/round.wav",
     "announcer.final": "announcer/final.wav",
     "announcer.fight": "announcer/fight.wav",
+    "announcer.you": "announcer/you.wav",
     "announcer.win": "announcer/win.wav",
     "announcer.lose": "announcer/lose.wav",
     "announcer.perfect": "announcer/perfect.wav",
+    "announcer.1": "announcer/1.wav",
+    "announcer.2": "announcer/2.wav",
+    "announcer.3": "announcer/3.wav",
+    "announcer.4": "announcer/4.wav",
+    "announcer.5": "announcer/5.wav",
+    "announcer.6": "announcer/6.wav",
+    "announcer.7": "announcer/7.wav",
+    "announcer.8": "announcer/8.wav",
+    "announcer.9": "announcer/9.wav",
     "country.japan": "announcer/countries/japan.wav",
     "country.usa": "announcer/countries/usa.wav",
     "voice.ko": "characters/male ko.wav",
@@ -98,6 +109,8 @@ class AudioDirector:
         self.sfx: dict[str, Path] = {}
         self.music_files: dict[str, Path] = {}
         self.current_music: str | None = None
+        self.music_volume = MUSIC_VOLUME
+        self.sfx_volume = SFX_VOLUME
 
     def load(self) -> None:
         for cue, relative in SFX_FILES.items():
@@ -111,9 +124,19 @@ class AudioDirector:
             if path.is_file():
                 self.music_files[cue] = path
 
-    def play(self, cue: str, *, volume: float = SFX_VOLUME) -> None:
+    def play(self, cue: str, *, volume: float | None = None) -> None:
         if cue in self.sfx:
-            self.engine.play_sound(cue, volume=volume)
+            self.engine.play_sound(
+                cue, volume=self.sfx_volume if volume is None else volume
+            )
+
+    def play_pair(self, first: str, second: str) -> None:
+        """Play a split announcer phrase in order ("you" then "win")."""
+        cues = [cue for cue in (first, second) if cue in self.sfx]
+        if len(cues) == 2:
+            self.engine.play_sound_pair(cues[0], cues[1], volume=self.sfx_volume)
+        elif cues:
+            self.engine.play_sound(cues[0], volume=self.sfx_volume)
 
     def music(self, cue: str, *, loop: bool = True) -> None:
         """Set the state music; asking for the track already playing is a no-op."""
@@ -123,7 +146,7 @@ class AudioDirector:
         if path is None:
             self.stop_music()
             return
-        self.engine.play_music(cue, str(path), loop=loop, volume=MUSIC_VOLUME)
+        self.engine.play_music(cue, str(path), loop=loop, volume=self.music_volume)
         self.current_music = cue
 
     def stop_music(self) -> None:
@@ -131,6 +154,14 @@ class AudioDirector:
             return
         self.engine.stop_music()
         self.current_music = None
+
+    def set_music_volume(self, volume: float) -> None:
+        self.music_volume = max(0.0, min(1.0, volume))
+        if self.current_music is not None:
+            self.engine.set_music_volume(self.music_volume)
+
+    def set_sfx_volume(self, volume: float) -> None:
+        self.sfx_volume = max(0.0, min(1.0, volume))
 
 
 class MatchAudio:
@@ -166,8 +197,17 @@ class MatchAudio:
     def _enter_phase(self, match: Match) -> None:
         phase = match.phase
         if phase is Phase.COUNTDOWN:
-            final_round = max(match.wins) >= match.rounds_to_win - 1
-            self.audio.play("announcer.final" if final_round else "announcer.round")
+            # "Final round" is the last possible round (round 3 of a best of
+            # three), not merely a round someone could win the match in.
+            deciding_round = max(1, 2 * match.rounds_to_win - 1)
+            if match.round_number >= deciding_round:
+                self.audio.play("announcer.final")
+            elif match.round_number <= 9:
+                self.audio.play_pair(
+                    "announcer.round", f"announcer.{match.round_number}"
+                )
+            else:
+                self.audio.play("announcer.round")
             if match.round_number == 1:
                 self.audio.music("music.round_start", loop=False)
         elif phase is Phase.FIGHTING:
@@ -179,9 +219,9 @@ class MatchAudio:
                 if match.fighters[winner].health_ratio >= 1.0:
                     self.audio.play("announcer.perfect")
                 elif winner == self.perspective:
-                    self.audio.play("announcer.win")
+                    self.audio.play_pair("announcer.you", "announcer.win")
                 else:
-                    self.audio.play("announcer.lose")
+                    self.audio.play_pair("announcer.you", "announcer.lose")
             self.audio.music("music.round_end", loop=False)
 
     # -- fighter voices ------------------------------------------------------

@@ -206,6 +206,28 @@ class PygameEngine(Engine):
         sound.set_volume(max(0.0, min(1.0, volume)))
         sound.play()
 
+    def play_sound_pair(self, first: str, second: str, *, volume: float = 1.0) -> None:
+        # Announcer phrases are split into separate clips ("you" + "win"), so
+        # the second has to follow the first instead of starting with it.
+        if not self._audio:
+            return
+        sounds: list[pygame.mixer.Sound] = []
+        for cue in (first, second):
+            sound = self._sounds.get(cue)
+            if sound is not None:
+                sounds.append(sound)
+        if not sounds:
+            return
+        channel = pygame.mixer.find_channel(True)
+        if channel is None:  # pragma: no cover - mixer always has channels
+            sounds[0].set_volume(max(0.0, min(1.0, volume)))
+            sounds[0].play()
+            return
+        channel.set_volume(max(0.0, min(1.0, volume)))
+        channel.play(sounds[0])
+        if len(sounds) > 1:
+            channel.queue(sounds[1])
+
     def play_music(
         self,
         asset_id: str,
@@ -233,6 +255,11 @@ class PygameEngine(Engine):
             return
         pygame.mixer.music.stop()
         self._music_asset = None
+
+    def set_music_volume(self, volume: float) -> None:
+        if not self._audio:
+            return
+        pygame.mixer.music.set_volume(max(0.0, min(1.0, volume)))
 
     # -- drawing -------------------------------------------------------------
     def begin_frame(self) -> None:
