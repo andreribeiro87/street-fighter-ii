@@ -181,7 +181,7 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
 * **CCD** — swept SAT intersects the per-axis overlap intervals over the tick's
   relative translation and returns the earliest time of impact. A shape change
   between ticks is covered by testing the new pose immediately.
-  The QCF+kick mini fireball (4×4 px at 48 px/tick) is the stress case: its
+  The mini fireball (4×4 px at 48 px/tick) is the stress case: its
   end-of-tick pose can be clear of the body, so the swept pair is the only
   thing that reports the hit.
 
@@ -195,9 +195,11 @@ consecutive frames by the fighter, so replays and the network cannot inject an
 extra press. Movement samples are stored as absolute numpad directions and
 mirrored by facing; `detect_special` matches `QCF`, `DP` and `QCB` backwards
 through the collapsed history, with Shoryuken checked before Hadouken because
-their patterns overlap. A detected fireball branches on the button family:
-punches throw the hadouken, kicks the tiny mini fireball (`mini_hadouken`),
-which reuses the hadouken pose and shares its voice clip.
+their patterns overlap. The mini fireball is a dedicated `FIREBALL` bit
+(`F`/`H`) rather than a motion: `Fighter.interpret` queues `mini_hadouken`
+directly, so QCF + kick is back to the hadouken. That bit is part of
+`ATTACK_BITS`, which is what keeps the network's missing-input fallback from
+replaying it. The move reuses the hadouken pose and shares its voice clip.
 
 ## Network
 
@@ -333,7 +335,7 @@ an oversized message is refused at encode time.
 | `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD (including a tiny fast projectile with no end-pose overlap), broad phase vs brute force, role filtering |
 | `tests/test_gameplay.py` | countdown, damage, guard, fireballs (big and mini, including the swept hit), jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
-| `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
+| `tests/test_app.py` | menu flow, keyboard fireball bindings, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
 | `tests/test_audio.py` | cue loading, idempotent music switching, round-call order, win/lose phrases, volume settings, phase/announcer/voice cues, scene music wiring |
 

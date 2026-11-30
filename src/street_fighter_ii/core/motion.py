@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from street_fighter_ii.core.input import KICK_BITS, PUNCH_BITS, relative_numpad
+from street_fighter_ii.core.input import relative_numpad
 
 
 @dataclass
@@ -68,18 +68,9 @@ PRECEDENCE = ("shoryuken", "tatsumaki", "hadouken")
 
 
 def detect_special(
-    directions: list[int],
-    facing_right: bool,
-    window: int = 16,
-    *,
-    pressed: int = 0,
+    directions: list[int], facing_right: bool, window: int = 16
 ) -> str | None:
-    """Return the highest-priority special for this motion and button press.
-
-    The fireball branches on the button family: punches throw the hadouken,
-    kicks the tiny mini fireball.  Passing no ``pressed`` bits keeps the plain
-    motion result, which is what the motion tests and replays use.
-    """
+    """Return the highest-priority special motion present in ``directions``."""
     if not directions:
         return None
     buffer = MotionBuffer(window=window)
@@ -87,11 +78,5 @@ def detect_special(
         buffer.push(relative_numpad(value, facing_right))
     for name in PRECEDENCE:
         if buffer.matches(PATTERNS[name]):
-            if (
-                name == "hadouken"
-                and pressed & int(KICK_BITS)
-                and not pressed & int(PUNCH_BITS)
-            ):
-                return "mini_hadouken"
             return name
     return None

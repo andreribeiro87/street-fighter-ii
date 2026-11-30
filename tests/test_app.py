@@ -79,6 +79,20 @@ class SceneFlowTests(AppHarness):
         self.render(fight)
 
 
+class KeyboardBindingTests(unittest.TestCase):
+    def test_each_player_has_a_dedicated_fireball_key(self) -> None:
+        keyboard = KeyboardState()
+        keyboard.handle(InputEvent("key_down", "f"))
+        keyboard.consume_latch()
+        self.assertTrue(keyboard.mask_for(0) & int(Button.FIREBALL))
+        keyboard.handle(InputEvent("key_down", "h"))
+        keyboard.consume_latch()
+        self.assertTrue(keyboard.mask_for(1) & int(Button.FIREBALL))
+        keyboard.handle(InputEvent("key_up", "f"))
+        keyboard.consume_latch()
+        self.assertFalse(keyboard.mask_for(0) & int(Button.FIREBALL))
+
+
 class LocalFightTests(AppHarness):
     def test_cpu_fight_advances_headlessly(self) -> None:
         characters = load_characters()

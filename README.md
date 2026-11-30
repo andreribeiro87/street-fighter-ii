@@ -48,6 +48,7 @@ uv run street-fighter-ii                  # console script
 | Move / jump / crouch | `W A S D` | arrow keys |
 | Light / medium / heavy punch | `Z X C` | `J K L` |
 | Light / medium / heavy kick | `V B N` | `U I O` |
+| Mini fireball | `F` | `H` |
 | System | `Esc` menu · `P` pause · `F1` collision boxes · title-screen Settings for volume | |
 
 ### Moves
@@ -55,7 +56,7 @@ uv run street-fighter-ii                  # console script
 | Move | Input | Ryu | Ken |
 | --- | --- | --- | --- |
 | Hadouken (fireball) | `↓ ↘ →` + any punch | stronger, slower | weaker, faster |
-| Mini fireball | `↓ ↘ →` + any kick | 4×4 px, 48 px/tick | same |
+| Mini fireball | `F` (P1) · `H` (P2) | 4×4 px, 48 px/tick | same |
 | Shoryuken (dragon punch) | `→ ↓ ↘` + any punch | one-hit knockdown | stronger, longer leap |
 | Tatsumaki (hurricane kick) | `↓ ↙ ←` + any kick | knocks down | more hits |
 | Throw | close, `←/→` + medium/heavy punch or kick | ✓ | ✓ |
@@ -64,10 +65,11 @@ Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
 crouching guard stops low attacks but loses to jump-ins. Specials chip a little
 health through guard. Best of three rounds, 99-second timer.
 
-The mini fireball is deliberately tiny and fast: it can sit on either side of a
-body at consecutive ticks, so a point-in-time overlap would miss it. The hit is
-found by the swept SAT in `collision/ccd.py`, and `tests/test_collision.py`
-pins that exact case.
+The mini fireball has its own key rather than a motion (`↓ ↘ →` + kick still
+throws the hadouken). It is deliberately tiny and fast: it can sit on either
+side of a body at consecutive ticks, so a point-in-time overlap would miss it.
+The hit is found by the swept SAT in `collision/ccd.py`, and
+`tests/test_collision.py` pins that exact case.
 
 ## Sound
 
@@ -238,7 +240,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 181 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 183 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -248,7 +250,7 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `181 tests` — OK (collision geometry, movement direction for both players,
+* `183 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
@@ -256,7 +258,8 @@ Last run on this machine:
   pause/input routing, session scheduling, scene/network integration, debug
   overlay toggling, window letterboxing, round-winner state, bitmap-font
   metrics, the audio cue state machine, round-call ordering and the volume
-  settings scene, the QCF+kick mini fireball and the tiny-projectile CCD sweep).
+  settings scene, the dedicated-key mini fireball and the tiny-projectile CCD
+  sweep).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fighting rounds=[0, 0] health=(66,76)`
   (CPU traders land hits).
@@ -268,9 +271,9 @@ Last run on this machine:
   on one channel, the settings menu moved the live music volume 0.5 → 0.4, and
   a full CPU match ran intro → two round results → match over without a mixer
   error.
-* Mini fireball smoke (SDL dummy video): QCF+MK produced `mini_hadouken`, its
-  4×4 ball moved 48 px in one tick, and the rendered frame showed the streak
-  and bright core.
+* Mini fireball smoke (SDL dummy video): `F` produced `mini_hadouken` with its
+  voice, its 4×4 ball moved 48 px in one tick, and the rendered frame showed
+  the streak and bright core; QCF+MK produced `hadouken` again.
 
 A two-*machine* LAN session was not available here, so the transport was
 exercised with real multicast sockets both in-process and across **two OS

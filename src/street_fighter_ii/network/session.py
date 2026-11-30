@@ -13,7 +13,12 @@ import time
 
 import msgspec
 
-from street_fighter_ii.core.input import NEUTRAL_FRAME, InputFrame, sanitize_mask
+from street_fighter_ii.core.input import (
+    ATTACK_BITS,
+    NEUTRAL_FRAME,
+    InputFrame,
+    sanitize_mask,
+)
 from street_fighter_ii.game.match import Match, MatchSnapshot, Phase
 from street_fighter_ii.game.rules import (
     INPUT_DELAY_TICKS,
@@ -183,7 +188,7 @@ class HostSession(SessionBase):
         if remote_mask is None:
             self.stale_inputs += 1
             # Hold movement/guard briefly, but never replay attack buttons.
-            remote_mask = self.last_remote_mask & ~0x3F0
+            remote_mask = self.last_remote_mask & ~int(ATTACK_BITS)
         else:
             self.last_remote_mask = remote_mask
         return InputFrame(local_mask), InputFrame(remote_mask)

@@ -275,7 +275,7 @@ class MatchRenderer:
         if match.phase is not Phase.FIGHTING:
             return
         self.engine.draw_text(
-            "ESC menu - F1 collision boxes",
+            "ESC menu - F1 boxes - F/H fireball",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
             size=8,
             color=(200, 200, 200),

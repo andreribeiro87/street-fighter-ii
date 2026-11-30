@@ -150,10 +150,10 @@ class MiniFireballTests(MatchTestCase):
         ):
             match.step(frame, NEUTRAL)
 
-    def test_qcf_with_a_kick_fires_a_tiny_fast_projectile(self) -> None:
+    def test_the_fireball_key_fires_a_tiny_fast_projectile(self) -> None:
         match = self.make_match()
         self.skip_countdown(match)
-        self.qcf_kick(match)
+        match.step(press(Button.FIREBALL), NEUTRAL)
         self.assertEqual(match.fighters[0].move.id, "mini_hadouken")
 
         spec = self.characters["ryu"].move("mini_hadouken").projectile
@@ -170,6 +170,12 @@ class MiniFireballTests(MatchTestCase):
             match.fighters[1].health.current,
             match.fighters[1].health.maximum,
         )
+
+    def test_qcf_with_a_kick_is_back_to_the_hadouken(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.qcf_kick(match)
+        self.assertEqual(match.fighters[0].move.id, "hadouken")
 
     def test_ccd_catches_a_fireball_that_jumps_over_the_body(self) -> None:
         match = self.make_match()
@@ -200,7 +206,7 @@ class MiniFireballTests(MatchTestCase):
     def test_projectile_kind_survives_a_snapshot(self) -> None:
         match = self.make_match()
         self.skip_countdown(match)
-        self.qcf_kick(match)
+        match.step(press(Button.FIREBALL), NEUTRAL)
         for _ in range(20):
             match.step(NEUTRAL, NEUTRAL)
             if match.alive_projectiles():

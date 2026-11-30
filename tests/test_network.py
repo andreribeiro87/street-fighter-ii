@@ -240,11 +240,11 @@ class SessionTests(unittest.TestCase):
 
     def test_missing_remote_input_never_replays_attacks(self) -> None:
         self.handshake()
-        self.host.last_remote_mask = int(Button.LP)
+        self.host.last_remote_mask = int(Button.LP | Button.FIREBALL)
         for _ in range(2):
             self.host.tick()
         _, remote = self.host.inputs()
-        self.assertEqual(remote.mask & int(Button.LP), 0)
+        self.assertEqual(remote.mask & int(Button.LP | Button.FIREBALL), 0)
 
     def test_disconnect_is_detected(self) -> None:
         self.handshake()
@@ -263,10 +263,18 @@ class SessionTests(unittest.TestCase):
         )
 
     def test_masks_are_sanitised_before_use(self) -> None:
-        # Left+right and up+down are impossible; attack bits are preserved.
+        # Left+right and up+down are impossible; attack and fireball bits stay.
         self.assertEqual(
             sanitize_mask(0xFFFF),
-            int(Button.LP | Button.MP | Button.HP | Button.LK | Button.MK | Button.HK),
+            int(
+                Button.LP
+                | Button.MP
+                | Button.HP
+                | Button.LK
+                | Button.MK
+                | Button.HK
+                | Button.FIREBALL
+            ),
         )
         self.assertEqual(sanitize_mask(int(Button.LEFT | Button.RIGHT)), 0)
 
