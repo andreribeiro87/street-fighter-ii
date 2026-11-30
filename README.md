@@ -240,7 +240,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 183 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 185 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -250,7 +250,7 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `183 tests` — OK (collision geometry, movement direction for both players,
+* `185 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
@@ -258,8 +258,8 @@ Last run on this machine:
   pause/input routing, session scheduling, scene/network integration, debug
   overlay toggling, window letterboxing, round-winner state, bitmap-font
   metrics, the audio cue state machine, round-call ordering and the volume
-  settings scene, the dedicated-key mini fireball and the tiny-projectile CCD
-  sweep).
+  settings scene, the dedicated-key mini fireball, the tiny-projectile CCD
+  sweep, the high-attack hitbox heights and the crouch pose).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
 * Headless CPU match: `ticks=900 phase=fighting rounds=[0, 0] health=(66,76)`
   (CPU traders land hits).

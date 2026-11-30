@@ -334,6 +334,32 @@ class AssetTests(unittest.TestCase):
                     f"{key}.{move.id} has an empty animation",
                 )
 
+    def test_high_attacks_reach_head_height(self) -> None:
+        for key, character in load_characters().items():
+            for move_id in ("stand_hp", "stand_hk"):
+                shapes = character.move(move_id).hitboxes
+                self.assertTrue(shapes, f"{key}.{move_id} has no hitbox")
+                bottom = min(y for shape in shapes for _x, y in shape)
+                top = max(y for shape in shapes for _x, y in shape)
+                self.assertGreaterEqual(
+                    bottom, 60, f"{key}.{move_id} starts at the waist"
+                )
+                self.assertGreaterEqual(
+                    top, 94, f"{key}.{move_id} never reaches the head"
+                )
+
+    def test_crouch_art_is_visibly_lower_than_idle(self) -> None:
+        for key, character in load_characters().items():
+            idle = max(frame.source[3] for frame in character.animation("idle").frames)
+            crouch = max(
+                frame.source[3] for frame in character.animation("crouch").frames
+            )
+            self.assertLess(
+                crouch,
+                idle * 0.8,
+                f"{key}: crouch animation is not using a crouching pose",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
