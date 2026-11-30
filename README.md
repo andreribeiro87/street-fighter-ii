@@ -63,6 +63,29 @@ Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
 crouching guard stops low attacks but loses to jump-ins. Specials chip a little
 health through guard. Best of three rounds, 99-second timer.
 
+## Sound
+
+The supplied soundtrack is wired to game state, announcer events and fighter
+reactions:
+
+| State / event | Sound |
+| --- | --- |
+| Title, character select, LAN lobby | `02-the-world-warrior`, `03-player-select` |
+| Round countdown | "Round" / "Final round" call, `04-start-battle` on round one |
+| Fight | the selected fighter's theme (`05-ryu` / `09-ken`) and "Fight!" |
+| Round result | "You win" / "You lose" / "Perfect!" and `13-end-battle` |
+| Match result | `16-ranking` fanfare, or `15-game-over` when the local player lost |
+| Select cursor | Japan/USA call for the highlighted fighter |
+| Hadouken, Shoryuken, Tatsumaki, throw | the matching fighter voice |
+| K.O. | the K.O. voice |
+
+`background/` tracks are streamed and looped per state; `announcer/` and
+`characters/` clips are preloaded effects. The nine unnamed `announcer/N.wav`
+clips in the rip are left unused rather than guessed at, and only the Ryu/Ken
+themes and the `shoto`/`male` voices apply to the two playable fighters. Without
+an audio device the game still runs silently; the headless engine records cues
+instead of playing them.
+
 ## Game modes
 
 * **1 player (CPU)** — a small scripted CPU controller. Difficulty only changes
@@ -80,7 +103,7 @@ src/street_fighter_ii/
   engine/      abstraction + pygame implementation + headless engine + game loop
   collision/   hull, broad phase, GJK, SAT, swept SAT (CCD), collision world
   controllers/ keyboard and CPU controllers (both emit InputFrames)
-  game/        assets, moves, fighter states, match rules, rendering, scenes
+  game/        assets, audio, moves, fighter states, match rules, rendering, scenes
   network/     protocol, multicast transport, discovery, host/client sessions, lobby
 tools/         author-time asset pipeline and smoke tests (never imported at runtime)
 tests/         unittest suite (headless, no Pygame needed for the core)
@@ -206,7 +229,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 154 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 167 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -216,18 +239,23 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `154 tests` — OK (collision geometry, movement direction for both players,
+* `167 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
   idle), wire format and version gating, tick-window validation, network
   pause/input routing, session scheduling, scene/network integration, debug
-  overlay toggling, window letterboxing, round-winner state and bitmap-font
-  metrics).
+  overlay toggling, window letterboxing, round-winner state, bitmap-font
+  metrics and the audio cue state machine).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
-* Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
+* Headless CPU match: `ticks=900 phase=fighting rounds=[0, 0] health=(66,76)`
+  (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet
   counters moving.
+* Real mixer smoke (SDL dummy video): title → select → round → fight switched
+  `music.title` → `music.select` → `music.round_start` → `music.ryu`, with
+  announcer channels playing; a full CPU match ran intro → two round results →
+  match over without a mixer error.
 
 A two-*machine* LAN session was not available here, so the transport was
 exercised with real multicast sockets both in-process and across **two OS
@@ -237,8 +265,12 @@ Expect to verify firewall/multicast behaviour on the target network.
 
 ## Limitations
 
-* Ryu and Ken only; no super moves, bonus stages, endings, arcade ladder or
-  sound (none was supplied).
+* Ryu and Ken only; no super moves, bonus stages, endings or arcade ladder.
+  Only their themes and the `shoto`/`male` voices are used; the rest of the
+  supplied soundtrack belongs to absent characters and modes.
+* The nine unnamed announcer clips are intentionally unused, so a draw round
+  has no callout and round numbers are not spoken (only "Round" / "Final
+  round").
 * Frame data and hitboxes are authored recreation values, not extracted ROM
   data; animation-to-band mapping is curated from the sheets and may not match
   every arcade frame.

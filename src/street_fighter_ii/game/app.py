@@ -22,6 +22,7 @@ from street_fighter_ii.controllers.cpu import CpuController
 from street_fighter_ii.engine.base import Engine, InputEvent
 from street_fighter_ii.engine.loop import GameLoop
 from street_fighter_ii.game.assets import AssetCatalogue
+from street_fighter_ii.game.audio import CHARACTER_COUNTRY, MatchAudio
 from street_fighter_ii.game.match import Match, Phase
 from street_fighter_ii.game.render import MatchRenderer
 from street_fighter_ii.game.rules import (
@@ -232,6 +233,9 @@ class TitleScene(MenuScene):
             "Quit",
         ]
 
+    def enter(self) -> None:
+        self.app.assets.audio.music("music.title")
+
     def activate(self, index: int) -> None:
         config = self.app.config
         if index == 3:
@@ -294,17 +298,26 @@ class CharacterSelectScene(Scene):
         self.pick = 0
         self.keys = list(self.app.assets.characters.keys())
 
+    def enter(self) -> None:
+        self.app.assets.audio.music("music.select")
+        self._announce_country()
+
     def handle_event(self, event: InputEvent) -> None:
         if event.kind != "key_down":
             return
         if event.key in {"a", "left"}:
             self.pick = (self.pick - 1) % len(self.keys)
+            self._announce_country()
         elif event.key in {"d", "right"}:
             self.pick = (self.pick + 1) % len(self.keys)
+            self._announce_country()
         elif event.key in {"enter", "space"}:
             self.start_fight(self.keys[self.pick])
         elif event.key == "escape":
             self.app.set_scene(TitleScene(self.app))
+
+    def _announce_country(self) -> None:
+        self.app.assets.audio.play(CHARACTER_COUNTRY.get(self.keys[self.pick], ""))
 
     def start_fight(self, first_key: str) -> None:
         characters = self.app.assets.characters
@@ -376,6 +389,9 @@ class FightScene(Scene):
         self.role = role
         self.driver: MatchDriver = driver or self._build_local_driver()
         self.renderer = MatchRenderer(app.engine, app.assets, debug=app.config.debug)
+        self.match_audio = MatchAudio(
+            app.assets.audio, perspective=getattr(self.driver, "player", 0)
+        )
         self.paused = False
         self.show_debug = app.config.debug
         self.status = ""
@@ -392,10 +408,11 @@ class FightScene(Scene):
         return LocalDriver(first, second)
 
     def enter(self) -> None:
-        pass
+        self.match_audio.sync(self.match)
 
     def exit(self) -> None:
         self.driver.close()
+        self.match_audio.stop()
 
     def handle_event(self, event: InputEvent) -> None:
         # A network match must never pause: pausing stops poll(), which looks
@@ -429,19 +446,39 @@ class FightScene(Scene):
             return
         self.driver.advance(self.match)
         self.keyboard.consume_latch()
+        self.match_audio.sync(self.match)
         self.status = self.driver.status()
         if self.match.phase is Phase.MATCH_OVER and self.match.phase_timer <= 0:
-            self.app.set_scene(ResultsScene(self.app, self.match, self.role))
+            self.app.set_scene(
+                ResultsScene(
+                    self.app,
+                    self.match,
+                    self.role,
+                    perspective=self.match_audio.perspective,
+                )
+            )
 
     def render(self) -> None:
         self.renderer.render(self.match, paused=self.paused, message=self.status)
 
 
 class ResultsScene(Scene):
-    def __init__(self, app: App, match: Match, role: str) -> None:
+    def __init__(
+        self, app: App, match: Match, role: str, *, perspective: int = 0
+    ) -> None:
         super().__init__(app)
         self.match = match
         self.role = role
+        self.perspective = perspective
+
+    def enter(self) -> None:
+        audio = self.app.assets.audio
+        if self.match.winner < 0:
+            audio.stop_music()
+        elif self.match.winner == self.perspective:
+            audio.music("music.victory", loop=False)
+        else:
+            audio.music("music.game_over", loop=False)
 
     def handle_event(self, event: InputEvent) -> None:
         if event.kind == "key_down" and event.key in {"enter", "space", "escape"}:

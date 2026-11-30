@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from street_fighter_ii.engine.base import Engine
+from street_fighter_ii.game.audio import AudioDirector
 from street_fighter_ii.game.data import (
     ASSET_ROOT,
     Character,
@@ -26,6 +27,7 @@ class AssetCatalogue:
         self.root = root or ASSET_ROOT
         self.characters: dict[str, Character] = {}
         self.stage_image = STAGE_IMAGE
+        self.audio = AudioDirector(engine, self.root / "sounds")
 
     def load(self) -> dict[str, Character]:
         self.characters = load_characters(self.root)
@@ -54,6 +56,7 @@ class AssetCatalogue:
             self.engine.load_bitmap_font(
                 "font.arcade", str(font_sheet), origin=(1, 1), glyph=(8, 8)
             )
+        self.audio.load()
         return self.characters
 
     def draw_sprite(

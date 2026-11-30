@@ -10,7 +10,8 @@ Ryu vs Ken is split into four layers that only depend downwards:
         ├─────────────────────────────────────────────┤
         │  core/  fixed · input · command · FSM · ...  │  engine-independent rules
         ├─────────────────────────────────────────────┤
-        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing
+        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing,
+        │                                              │  audio, resources
         ├─────────────────────────────────────────────┤
         │  collision/  hull · SAT · GJK · CCD          │  geometry
         └─────────────────────────────────────────────┘
@@ -26,8 +27,9 @@ is author-time only.
 
 ```python
 open / close / poll_events / now / delay
-load_image / load_bitmap_font / begin_frame
+load_image / load_bitmap_font / load_sound / begin_frame
 draw_image / draw_rect / draw_ellipse / draw_text / measure_text / end_frame
+play_sound / play_music / stop_music
 ```
 
 Text is drawn with the arcade's 8×8 bitmap font (`assets/sprites/34-game-text-fonts.png`,
@@ -36,10 +38,10 @@ multiples of 8; the engine caches scaled glyphs and falls back to a TrueType fac
 when no bitmap font is registered.
 
 Everything crossing it is plain data: asset-id strings, integer rectangles,
-`(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect` or SDL event
-leaves an engine. `HeadlessEngine` implements the same interface for tests,
-CI and the CPU-only smoke run, so the entire game (minus pixels) is testable
-without a display.
+`(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect`, `Sound` or
+SDL event leaves an engine. `HeadlessEngine` implements the same interface for
+tests, CI and the CPU-only smoke run, so the entire game (minus pixels and
+sound) is testable without a display.
 
 The simulation contracts are also small:
 
@@ -68,6 +70,30 @@ Per tick, `Match.step` runs:
    applying damage).
 5. `_update_projectiles()` and round checks.
 6. Observer events are published after resolution.
+
+## Audio
+
+`game/audio.py` is the only module that knows which supplied file plays when:
+
+| Role | Files | Used for |
+| --- | --- | --- |
+| state music | `background/` (streamed, looped) | title, select, round intro, fighter theme, round result, victory / game over |
+| announcer | `announcer/` and `announcer/countries/` (preloaded) | round, final round, fight, win, lose, perfect, select-screen country |
+| fighter voices | `characters/` (preloaded) | specials, throws and K.O. (`shoto` / `male` scopes) |
+
+`AudioDirector` loads the tree through the engine, drops missing files and
+switches state music only when the cue actually changes. `MatchAudio` is
+sampled by `FightScene` once per tick: phase transitions fire the announcer
+calls and state music, a new `fighter.move.id` fires that move's voice, and
+entering `ko` fires the K.O. voice. Sampling instead of subscribing to the
+event bus is deliberate — the network client restores snapshots and never runs
+the simulation, so a bus-only listener would leave it silent. Edge-triggering
+keeps every cue to once per transition.
+
+`PygameEngine` owns the mixer (effects preloaded, music streamed); when the host
+has no audio device the mixer stays uninitialised and every audio call is a
+no-op. `HeadlessEngine` records loaded ids and played cues, so the state
+machine is covered by ordinary headless tests.
 
 ## Patterns → code
 
@@ -290,6 +316,7 @@ an oversized message is refused at encode time.
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
+| `tests/test_audio.py` | cue loading, idempotent music switching, phase/announcer/voice cues, scene music wiring |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast
 sockets.
