@@ -360,6 +360,15 @@ class AssetTests(unittest.TestCase):
                 f"{key}: crouch animation is not using a crouching pose",
             )
 
+    def test_medium_kick_hitbox_matches_its_raised_strike(self) -> None:
+        for key, character in load_characters().items():
+            shapes = character.move("stand_mk").hitboxes
+            self.assertTrue(shapes, f"{key}.stand_mk has no hitbox")
+            bottom = min(y for shape in shapes for _x, y in shape)
+            top = max(y for shape in shapes for _x, y in shape)
+            self.assertGreaterEqual(bottom, 50, f"{key}.stand_mk starts at the hips")
+            self.assertGreaterEqual(top, 80, f"{key}.stand_mk misses the chest")
+
 
 if __name__ == "__main__":
     unittest.main()

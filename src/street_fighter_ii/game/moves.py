@@ -210,7 +210,7 @@ def build_moves(character: str) -> dict[str, Move]:
             14,
             17,
             11,
-            _box(18, 30, 60, 62),
+            _box(18, 56, 60, 84),
             priority=3,
             strength="medium",
         ),

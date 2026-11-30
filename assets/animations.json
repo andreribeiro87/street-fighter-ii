@@ -31,7 +31,7 @@
     "crouch": {
      "bands": [
       {
-       "band": 18,
+       "band": 50,
        "frames": [
         1
        ]
@@ -589,7 +589,7 @@
     "crouch": {
      "bands": [
       {
-       "band": 12,
+       "band": 45,
        "frames": [
         1
        ]
