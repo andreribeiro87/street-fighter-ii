@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import unittest
 
+from street_fighter_ii.collision import overlap
 from street_fighter_ii.controllers.cpu import CpuController
+from street_fighter_ii.core.fixed import to_units
 from street_fighter_ii.core.input import Button, InputFrame
 from street_fighter_ii.game.app import observe
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
+from street_fighter_ii.game.projectile import Projectile
 
 
 def press(*buttons: Button) -> InputFrame:
@@ -135,6 +138,81 @@ class RoundFlowTests(MatchTestCase):
         match.step(NEUTRAL, NEUTRAL)
         self.assertEqual(match.phase, Phase.ROUND_OVER)
         self.assertEqual(match.wins[0], 1)
+
+
+class MiniFireballTests(MatchTestCase):
+    def qcf_kick(self, match: Match) -> None:
+        for frame in (
+            press(Button.DOWN),
+            press(Button.DOWN, Button.RIGHT),
+            press(Button.RIGHT),
+            press(Button.RIGHT, Button.MK),
+        ):
+            match.step(frame, NEUTRAL)
+
+    def test_qcf_with_a_kick_fires_a_tiny_fast_projectile(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.qcf_kick(match)
+        self.assertEqual(match.fighters[0].move.id, "mini_hadouken")
+
+        spec = self.characters["ryu"].move("mini_hadouken").projectile
+        assert spec is not None
+        self.assertEqual(spec.half_width, 2)
+        self.assertGreater(spec.speed, 40)
+
+        for _ in range(40):
+            match.step(NEUTRAL, NEUTRAL)
+            if match.fighters[1].health.current < match.fighters[1].health.maximum:
+                break
+        self.assertTrue(any(event.kind == "projectile" for event in match.bus.history))
+        self.assertLess(
+            match.fighters[1].health.current,
+            match.fighters[1].health.maximum,
+        )
+
+    def test_ccd_catches_a_fireball_that_jumps_over_the_body(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        spec = self.characters["ryu"].move("mini_hadouken").projectile
+        assert spec is not None
+        target = match.fighters[1]
+        projectile = Projectile.spawn(
+            owner=0,
+            direction=1,
+            x_pixels=300.0,
+            spec=spec,
+            move_id="mini_hadouken",
+        )
+        # Previous frame left of the body, current frame right of it: the end
+        # pose no longer overlaps, so only the swept check can land the hit.
+        projectile.previous_x = to_units(252.0)
+        match.projectiles.append(projectile)
+        self.assertIsNone(
+            overlap(projectile.polygon(), target.hurt_polygons()[0]),
+            "the end-of-tick pose must miss the body",
+        )
+
+        match.step(NEUTRAL, NEUTRAL)
+        self.assertLess(target.health.current, target.health.maximum)
+        self.assertIn("projectile_hit", [event.kind for event in match.events])
+
+    def test_projectile_kind_survives_a_snapshot(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        self.qcf_kick(match)
+        for _ in range(20):
+            match.step(NEUTRAL, NEUTRAL)
+            if match.alive_projectiles():
+                break
+        projectiles = match.alive_projectiles()
+        self.assertTrue(projectiles)
+
+        clone = self.make_match()
+        clone.restore(match.snapshot())
+        restored = clone.projectiles[0]
+        self.assertEqual(restored.move_id, "mini_hadouken")
+        self.assertEqual(restored.spec, projectiles[0].spec)
 
 
 class DeterminismTests(MatchTestCase):

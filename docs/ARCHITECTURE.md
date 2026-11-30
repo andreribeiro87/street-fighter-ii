@@ -181,6 +181,9 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
 * **CCD** — swept SAT intersects the per-axis overlap intervals over the tick's
   relative translation and returns the earliest time of impact. A shape change
   between ticks is covered by testing the new pose immediately.
+  The QCF+kick mini fireball (4×4 px at 48 px/tick) is the stress case: its
+  end-of-tick pose can be clear of the body, so the swept pair is the only
+  thing that reports the hit.
 
 The test suite cross-checks GJK against an independent segment-edge distance and
 the broad phase against brute-force pair enumeration.
@@ -192,7 +195,9 @@ consecutive frames by the fighter, so replays and the network cannot inject an
 extra press. Movement samples are stored as absolute numpad directions and
 mirrored by facing; `detect_special` matches `QCF`, `DP` and `QCB` backwards
 through the collapsed history, with Shoryuken checked before Hadouken because
-their patterns overlap.
+their patterns overlap. A detected fireball branches on the button family:
+punches throw the hadouken, kicks the tiny mini fireball (`mini_hadouken`),
+which reuses the hadouken pose and shares its voice clip.
 
 ## Network
 
@@ -242,7 +247,9 @@ sequenceDiagram
   an attack would render only its first frame and idle would never advance.
   Between snapshots the client calls `Match.advance_animations()`, which ticks
   sprite animation without touching combat or movement — the client does not
-  simulate, but it still has to play looping animations.
+  simulate, but it still has to play looping animations. Projectiles carry
+  their `move_id`, so the client resolves the right spec (a mini fireball stays
+  mini); wire version 3 covers that field.
 * **No pausing in network matches.** Pausing skips `driver.advance`, which
   stops `poll()`; the peer then looks silent and the disconnect timeout fires.
   `FightScene` keys this off its own `role`, not `config.mode`, because menus
@@ -323,8 +330,8 @@ an oversized message is refused at encode time.
 | Suite | Covers |
 | --- | --- |
 | `tests/test_core.py` | input sanitising, edges, motion both facings, FSM guards, observer, commands |
-| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD, broad phase vs brute force, role filtering |
-| `tests/test_gameplay.py` | countdown, damage, guard, fireball, jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
+| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD (including a tiny fast projectile with no end-pose overlap), broad phase vs brute force, role filtering |
+| `tests/test_gameplay.py` | countdown, damage, guard, fireballs (big and mini, including the swept hit), jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |

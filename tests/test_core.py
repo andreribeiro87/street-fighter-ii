@@ -50,6 +50,25 @@ class MotionTests(unittest.TestCase):
         directions = [6, 2, 3]
         self.assertEqual(detect_special(directions, True), "shoryuken")
 
+    def test_fireball_branches_on_the_button_family(self) -> None:
+        directions = [5, 2, 3, 6, 6]
+        self.assertEqual(
+            detect_special(directions, True, pressed=int(Button.MK)),
+            "mini_hadouken",
+        )
+        self.assertEqual(
+            detect_special([5, 2, 1, 4, 4], False, pressed=int(Button.LK)),
+            "mini_hadouken",
+        )
+        self.assertEqual(
+            detect_special(directions, True, pressed=int(Button.LP)),
+            "hadouken",
+        )
+        self.assertEqual(
+            detect_special(directions, True, pressed=int(Button.LP | Button.MK)),
+            "hadouken",
+        )
+
     def test_holding_a_direction_does_not_create_a_motion(self) -> None:
         self.assertIsNone(detect_special([6, 6, 6, 6], True))
 

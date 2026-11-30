@@ -410,6 +410,37 @@ def build_moves(character: str) -> dict[str, Move]:
             strength="heavy",
         ),
     )
+    # QCF with a kick: a tiny, very fast fireball.  Its size and speed are
+    # deliberate — a discrete end-of-tick check steps over a body between two
+    # frames, so the hit relies on the swept SAT in collision/ccd.py.
+    add(
+        "mini_hadouken",
+        Move(
+            id="mini_hadouken",
+            animation="hadouken",
+            stance="stand",
+            button=KICK_ANY,
+            startup=9,
+            active=2,
+            recovery=20,
+            damage=6,
+            hitstun=12,
+            blockstun=8,
+            chip=1,
+            pushback=2,
+            projectile=ProjectileSpec(
+                speed=48,
+                damage=6,
+                hitstun=12,
+                blockstun=8,
+                lifetime=10,
+                half_width=2,
+                half_height=2,
+            ),
+            priority=5,
+            strength="light",
+        ),
+    )
     add(
         "shoryuken",
         Move(

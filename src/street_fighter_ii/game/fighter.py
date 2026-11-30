@@ -195,7 +195,10 @@ class Fighter:
             special = None
             if not self.airborne:
                 special = detect_special(
-                    self.direction_history, self.facing_right, window=16
+                    self.direction_history,
+                    self.facing_right,
+                    window=16,
+                    pressed=pressed,
                 )
             if special and self.character.moves.get(special) is not None:
                 self.commands.push(AttackCommand(special))
