@@ -6,9 +6,9 @@ is a small CNN instead of an MLP.
 
 Why a CNN and not a transformer
 -------------------------------
-The observation is four 96x56 RGB frames.  A CNN with three strided
-convolutions and global pooling costs 118 us per tick and 82k parameters, which
-is well inside the frame budget; a transformer over image patches would need
+The observation is four 96x56 RGB frames.  The CNN below costs ~700 us per tick
+end to end (render + encode + forward) and 463k inference parameters, which is
+4% of the 16.6 ms frame budget; a transformer over image patches would need
 positional encodings, far more parameters, and more data than this game can
 generate.  The stage is static and the fighters are large, so translation
 invariance is a help, not a limitation.
@@ -183,13 +183,25 @@ class PixelPolicyWithState(PixelPolicy):
     a fraction of the time, because its input already *was* the game state.
 
     This head supplies that signal as privileged information: during training it
-    predicts the 65-float state vector from the image, which forces the CNN to
-    learn to see the fighters, the health bars and the timer.  **It is dropped at
+    predicts the state vector from the image, which forces the CNN to learn to
+    see the fighters, the health bars and the timer.  **It is dropped at
     inference**, so the deployed agent still sees nothing but pixels -- the state
     is a teacher, not a crutch.
+
+    ``state_dim`` defaults to the *current* observation width.  It used to be
+    hardcoded to 65, which silently broke retraining once the observation grew
+    to 67: the environment emitted 67-float labels and the head predicted 65, so
+    the auxiliary loss raised a shape error.  The shipped checkpoint still has a
+    65-wide head (it was trained before the change) and loads fine, because the
+    head is never used at inference.
     """
 
-    def __init__(self, config: PixelPolicyConfig | None = None, state_dim: int = 65) -> None:
+    def __init__(
+        self, config: PixelPolicyConfig | None = None, state_dim: int | None = None
+    ) -> None:
+        from street_fighter_ii.ai.observation import OBS_DIM
+
+        state_dim = OBS_DIM if state_dim is None else state_dim
         super().__init__(config)
         self.state_head = nn.Linear(self.config.hidden, state_dim)
         self.state_dim = state_dim
@@ -206,3 +218,20 @@ class PixelPolicyWithState(PixelPolicy):
     def inference_parameters(self) -> int:
         """Parameter count with the training-only head removed."""
         return self.parameters_count() - sum(p.numel() for p in self.state_head.parameters())
+
+
+def load_pixel_policy(checkpoint: dict) -> PixelPolicyWithState:
+    """Rebuild a pixel policy from a saved checkpoint.
+
+    The auxiliary head's width is read from the checkpoint rather than assumed:
+    it is a training-only artifact, and checkpoints saved before the observation
+    grew from 65 to 67 floats still carry a 65-wide head.  Constructing with the
+    current default would fail to load them for no reason, since the head is
+    never used at inference.
+    """
+    config = PixelPolicyConfig.from_dict(checkpoint["config"])
+    state_dict = checkpoint["state_dict"]
+    state_dim = int(state_dict["state_head.weight"].shape[0])
+    policy = PixelPolicyWithState(config, state_dim=state_dim)
+    policy.load_state_dict(state_dict)
+    return policy

@@ -85,7 +85,12 @@ class PixelPolicyTestCase(unittest.TestCase):
         policy = PixelPolicyWithState()
         self.assertGreater(policy.parameters_count(), policy.inference_parameters())
         logits, _value, state = policy.forward_with_state(torch.randn(2, 12, HEIGHT, WIDTH))
-        self.assertEqual(tuple(state.shape), (2, 65))
+        # The head predicts the *current* observation width; it used to be
+        # hardcoded to 65 and silently broke retraining when the observation
+        # grew to 67.
+        from street_fighter_ii.ai.observation import OBS_DIM
+
+        self.assertEqual(tuple(state.shape), (2, OBS_DIM))
         self.assertEqual(tuple(logits.shape), (2, N_ACTIONS))
 
     def test_features_respond_to_input(self) -> None:

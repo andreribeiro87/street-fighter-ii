@@ -393,8 +393,9 @@ class NetworkPauseTests(NetworkInputTests):
     def test_menu_entry_sets_network_mode(self) -> None:
         self.app.config.mode = "cpu"
         title = TitleScene(self.app)
-        # Network is index 3: the AI entry was added at 0, shifting the rest.
-        title.activate(3)
+        # Look the entry up by name: hardcoded indices drifted once already
+        # when Settings was inserted into the menu.
+        title.activate(title.options.index("Multiplayer on local network"))
         self.assertEqual(self.app.config.mode, "network")
 
 
@@ -445,6 +446,16 @@ class TitleSceneModeTestCase(unittest.TestCase):
         self.app = FakeApp()
         self.scene = TitleScene.__new__(TitleScene)
         self.scene.app = self.app
+        # ``__new__`` skips ``__init__``, so the real menu list has to be
+        # supplied here.  Tests look entries up by name, never by index.
+        self.scene.options = [
+            "1 player vs AI (learned policy)",
+            "1 player (scripted CPU)",
+            "2 players (same keyboard)",
+            "Multiplayer on local network",
+            "Settings",
+            "Quit",
+        ]
 
         # The character-select scene needs assets; stub it out so this test only
         # covers the mode decision.
@@ -460,30 +471,23 @@ class TitleSceneModeTestCase(unittest.TestCase):
 
     def test_ai_entry_selects_the_learned_policy(self) -> None:
         self.config.mode = "model"
-        self.scene.activate(0)
+        self.scene.activate(self.scene.options.index("1 player vs AI (learned policy)"))
         self.assertEqual(self.config.mode, "model")
 
     def test_ai_entry_keeps_the_pixel_mode(self) -> None:
         self.config.mode = "pixels"
-        self.scene.activate(0)
+        self.scene.activate(self.scene.options.index("1 player vs AI (learned policy)"))
         self.assertEqual(self.config.mode, "pixels")
 
     def test_cpu_entry_selects_the_scripted_cpu(self) -> None:
         self.config.mode = "model"
-        self.scene.activate(1)
+        self.scene.activate(self.scene.options.index("1 player (scripted CPU)"))
         self.assertEqual(self.config.mode, "cpu")
 
     def test_two_player_entry_selects_local(self) -> None:
         self.config.mode = "model"
-        self.scene.activate(2)
+        self.scene.activate(self.scene.options.index("2 players (same keyboard)"))
         self.assertEqual(self.config.mode, "local")
 
     def test_menu_lists_the_ai_option(self) -> None:
-        self.scene.options = [
-            "1 player vs AI (learned policy)",
-            "1 player (scripted CPU)",
-            "2 players (same keyboard)",
-            "Multiplayer on local network",
-            "Quit",
-        ]
         self.assertTrue(any("AI" in option for option in self.scene.options))

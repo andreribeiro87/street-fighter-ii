@@ -300,6 +300,32 @@ uv run street-fighter-ii --mode model --checkpoint models/policy.pt
 | Inference | **68 us/tick** — 0.4% of the 16.6 ms frame budget |
 | Training | 400 PPO iterations, ~90k steps each, 12 worker processes |
 
+### Training curves
+
+Both trainers append one record per iteration to a `.json` beside the
+checkpoint, so the curves can be redrawn without retraining:
+
+```bash
+uv run python tools/plot_training.py     # -> docs/images/training-*.png
+```
+
+**State policy** — 400 iterations. Overall win rate climbs from 54% to ~96% in
+about 60 iterations; the worst-archetype curve (red) is the one checkpoints are
+selected on, and it is much noisier because a single bad matchup drags it down.
+Entropy falls from 2.71 to 2.53 nats (uniform is 2.77), so the policy commits
+without collapsing. Steps per iteration fall as episodes get shorter — the agent
+is finishing fights faster, not training less.
+
+![State policy training](docs/images/training-state-policy.png)
+
+**Pixel policy** — 150 iterations. Entropy falls further (2.77 → 2.00) because
+the CNN has to learn to see before it can act. The auxiliary state-prediction
+loss (bottom right) is the training-only head that forces the image encoder to
+recover the game state; it drops from 0.015 to 0.010 and is what made the pixel
+agent learn at all.
+
+![Pixel policy training](docs/images/training-pixel-policy.png)
+
 ### Measured results
 
 Against every strategy a human actually tries, 20 rounds each, on seeds never

@@ -242,20 +242,24 @@ class TitleScene(MenuScene):
         self.app.assets.audio.music("music.title")
 
     def activate(self, index: int) -> None:
+        # Indices must match ``self.options`` exactly:
+        #   0 AI, 1 scripted CPU, 2 two players, 3 network, 4 settings, 5 quit.
+        # They drifted once already -- Settings was inserted at 4 and every
+        # branch above it kept its old number, so "Quit" quit nothing and
+        # "Network" opened Settings.
         config = self.app.config
-        if index == 4:
+        if index == 5:
             self.app.running = False
             return
-        if index == 3:
+        if index == 4:
             self.app.set_scene(SettingsScene(self.app))
             return
-        if index == 2:
+        if index == 3:
             from street_fighter_ii.network.lobby import LobbyScene
 
             config.mode = "network"
             self.app.set_scene(LobbyScene(self.app))
             return
-        # Index 0 is the learned policy, 1 the scripted CPU, 2 two players.
         # ``--mode model`` used to be silently overwritten here, which meant a
         # player who launched with the flag fought the scripted CPU anyway.
         if index == 0:

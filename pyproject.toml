@@ -16,6 +16,7 @@ dependencies = [
 [project.optional-dependencies]
 # The learned AI opponent.  Not a base dependency: the game runs without it.
 ai = [
+    "matplotlib>=3.8",
     "numpy>=2.0",
     "torch>=2.9",
 ]

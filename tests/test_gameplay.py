@@ -16,8 +16,8 @@ from street_fighter_ii.core.input import Button, InputFrame
 from street_fighter_ii.game.app import observe
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
-from street_fighter_ii.game.rules import ROUND_END_TICKS
 from street_fighter_ii.game.projectile import Projectile
+from street_fighter_ii.game.rules import ROUND_END_TICKS
 
 
 def press(*buttons: Button) -> InputFrame:

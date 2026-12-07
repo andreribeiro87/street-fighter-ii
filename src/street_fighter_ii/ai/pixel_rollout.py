@@ -64,7 +64,10 @@ def _init_worker(config_dict: dict, state_dict: dict) -> None:
     # Must match the trainer's class: the checkpoint carries the training-only
     # state head, and loading it into a plain PixelPolicy fails with unexpected
     # keys -- which hung the pool instead of raising.
-    _WORKER_POLICY = PixelPolicyWithState(PixelPolicyConfig.from_dict(config_dict))
+    _WORKER_POLICY = PixelPolicyWithState(
+        PixelPolicyConfig.from_dict(config_dict),
+        state_dim=int(state_dict["state_head.weight"].shape[0]),
+    )
     _WORKER_POLICY.load_state_dict(state_dict)
     _WORKER_POLICY.eval()
 

@@ -26,13 +26,12 @@ import torch
 
 from street_fighter_ii.ai.env import scripted_opponent
 from street_fighter_ii.ai.pixel_env import PixelDuelEnv
-from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
+from street_fighter_ii.ai.pixel_policy import PixelPolicyWithState, load_pixel_policy
 
 
 def load_policy(path: Path, device: str) -> PixelPolicyWithState:
     checkpoint = torch.load(path, map_location=device, weights_only=False)
-    policy = PixelPolicyWithState(PixelPolicyConfig.from_dict(checkpoint["config"]))
-    policy.load_state_dict(checkpoint["state_dict"])
+    policy = load_pixel_policy(checkpoint)
     return policy.to(device).eval()
 
 

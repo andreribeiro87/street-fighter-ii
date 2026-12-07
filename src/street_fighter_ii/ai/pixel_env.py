@@ -2,7 +2,7 @@
 
 Same rules, same rewards, same opponents as :mod:`street_fighter_ii.ai.env`; the
 only difference is that the agent sees the last four rendered frames instead of
-the 65-float state vector.  That difference is the point: this agent has to
+the state vector.  That difference is the point: this agent has to
 learn to find the fighters, read the health bars and notice an incoming attack
 from the image alone.
 
@@ -52,7 +52,7 @@ class PixelStep:
     reward: float
     done: bool
     won: bool
-    #: The 65-float state vector, used only as an auxiliary training target.
+    #: The state vector, used only as an auxiliary training target.
     #: Never an input; see ``PixelPolicyWithState``.
     state: np.ndarray | None = None
 

@@ -17,7 +17,7 @@ import numpy as np
 import torch
 
 from street_fighter_ii.ai.actions import to_frame
-from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
+from street_fighter_ii.ai.pixel_policy import load_pixel_policy
 from street_fighter_ii.ai.pixels import STACK, FrameGrabber, stack_frames
 from street_fighter_ii.controllers.base import Observation
 from street_fighter_ii.core.input import InputFrame
@@ -49,10 +49,7 @@ class PixelPolicyController:
                 f"no pixel checkpoint at {path}; run tools/train_pixel_policy.py first"
             )
         saved = torch.load(path, map_location="cpu", weights_only=False)
-        self.policy = PixelPolicyWithState(
-            PixelPolicyConfig.from_dict(saved["config"])
-        )
-        self.policy.load_state_dict(saved["state_dict"])
+        self.policy = load_pixel_policy(saved)
         # The state head is a training aid; drop it from the deployed model.
         self.policy.eval()
         self.match = match

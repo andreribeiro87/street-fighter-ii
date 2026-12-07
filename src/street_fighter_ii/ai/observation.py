@@ -19,13 +19,14 @@ stack was measured to be Markov: across 4,000 transitions there were zero
 ``(history, action)`` pairs with more than one successor, at every stack depth
 from 1 to 8.  The history carries the hidden state implicitly.
 
-Layout (65 floats, all roughly in [-1, 1])
+Layout (67 floats, all roughly in [-1, 1])
 ------------------------------------------
 ===========  ==========================================================
 0-2          phase timer, round timer, round number
 3-18         fighter 0: x, height, vx, vy, facing, health, dizzy,
              state timer, move tick, hitstop, invulnerable, crouching,
-             pending knockdown, animation elapsed, is-attacking, blocking
+             pending knockdown, animation elapsed, is-attacking,
+             holding-back
 19-34        fighter 1, same fields
 35-54        four projectile slots x (owner, direction, x, height, life)
 55-58        phase one-hot
