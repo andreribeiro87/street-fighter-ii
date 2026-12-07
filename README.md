@@ -48,13 +48,15 @@ uv run street-fighter-ii                  # console script
 | Move / jump / crouch | `W A S D` | arrow keys |
 | Light / medium / heavy punch | `Z X C` | `J K L` |
 | Light / medium / heavy kick | `V B N` | `U I O` |
-| System | `Esc` menu · `P` pause · `F1` collision boxes | |
+| Mini fireball | `F` | `H` |
+| System | `Esc` menu · `P` pause · `F1` collision boxes · title-screen Settings for volume | |
 
 ### Moves
 
 | Move | Input | Ryu | Ken |
 | --- | --- | --- | --- |
 | Hadouken (fireball) | `↓ ↘ →` + any punch | stronger, slower | weaker, faster |
+| Mini fireball | `F` (P1) · `H` (P2) | 4×4 px, 48 px/tick | same |
 | Shoryuken (dragon punch) | `→ ↓ ↘` + any punch | one-hit knockdown | stronger, longer leap |
 | Tatsumaki (hurricane kick) | `↓ ↙ ←` + any kick | knocks down | more hits |
 | Throw | close, `←/→` + medium/heavy punch or kick | ✓ | ✓ |
@@ -62,6 +64,36 @@ uv run street-fighter-ii                  # console script
 Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
 crouching guard stops low attacks but loses to jump-ins. Specials chip a little
 health through guard. Best of three rounds, 99-second timer.
+
+The mini fireball has its own key rather than a motion (`↓ ↘ →` + kick still
+throws the hadouken). It is deliberately tiny and fast: it can sit on either
+side of a body at consecutive ticks, so a point-in-time overlap would miss it.
+The hit is found by the swept SAT in `collision/ccd.py`, and
+`tests/test_collision.py` pins that exact case.
+
+## Sound
+
+The supplied soundtrack is wired to game state, announcer events and fighter
+reactions:
+
+| State / event | Sound |
+| --- | --- |
+| Title, character select, LAN lobby | `02-the-world-warrior`, `03-player-select` |
+| Round countdown | "Round" + the spoken round number, `04-start-battle` on round one; the deciding third round gets "Final round" |
+| Fight | the selected fighter's theme (`05-ryu` / `09-ken`) and "Fight!" |
+| Round result | "You win" / "You lose" / "Perfect!" (split clips queued back to back) and `13-end-battle` |
+| Match result | `16-ranking` fanfare, or `15-game-over` when the local player lost |
+| Select cursor | Japan/USA call for the highlighted fighter |
+| Hadouken / mini fireball, Shoryuken, Tatsumaki, throw | the matching fighter voice |
+| K.O. | the K.O. voice |
+
+`background/` tracks are streamed and looped per state; `announcer/` and
+`characters/` clips are preloaded effects. The **Settings** entry on the title
+screen sets music and sound-effects volume in 10% steps; changes apply
+immediately and last for the session. Only the Ryu/Ken themes and the
+`shoto`/`male` voices apply to the two playable fighters. Without an audio
+device the game still runs silently; the headless engine records cues instead
+of playing them.
 
 ## Game modes
 
@@ -80,7 +112,7 @@ src/street_fighter_ii/
   engine/      abstraction + pygame implementation + headless engine + game loop
   collision/   hull, broad phase, GJK, SAT, swept SAT (CCD), collision world
   controllers/ keyboard and CPU controllers (both emit InputFrames)
-  game/        assets, moves, fighter states, match rules, rendering, scenes
+  game/        assets, audio, moves, fighter states, match rules, rendering, scenes
   network/     protocol, multicast transport, discovery, host/client sessions, lobby
 tools/         author-time asset pipeline and smoke tests (never imported at runtime)
 tests/         unittest suite (headless, no Pygame needed for the core)
@@ -128,7 +160,9 @@ during a move's active frames.
 4. **SAT** (`collision/sat.py`) — authoritative overlap, contact normal and
    penetration, including touching and containment.
 5. **CCD** (`collision/ccd.py`) — swept SAT over each pair's translation, so a
-   fast limb or fireball cannot tunnel through a hurtbox between ticks.
+   fast limb or fireball cannot tunnel through a hurtbox between ticks. The
+   mini fireball is the stress case: 4×4 px at 48 px/tick leaves no end-of-tick
+   overlap on some trajectories, and the sweep still reports the hit.
 
 `tools/render_preview.py` and `F1` draw the live boxes. The suite cross-checks
 GJK distance against an independent polygon-distance implementation and the broad
@@ -206,7 +240,7 @@ MIT licence applies to this code only.
 ## Verification
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -t .   # 154 tests
+.venv/bin/python -m unittest discover -s tests -t .   # 186 tests
 .venv/bin/ruff check src tests tools
 .venv/bin/python -c "from street_fighter_ii import main; raise SystemExit(main(['--headless','--ticks','900']))"
 .venv/bin/python tools/network_smoke.py --interface <lan-address>
@@ -216,18 +250,30 @@ MIT licence applies to this code only.
 
 Last run on this machine:
 
-* `154 tests` — OK (collision geometry, movement direction for both players,
+* `186 tests` — OK (collision geometry, movement direction for both players,
   sprite orientation and hitbox alignment, guard, specials, KO/round flow,
   snapshots, determinism, CPU legality, protocol, discovery, session-id
   agreement, network input routing, snapshot animation fidelity (attacks and
   idle), wire format and version gating, tick-window validation, network
   pause/input routing, session scheduling, scene/network integration, debug
-  overlay toggling, window letterboxing, round-winner state and bitmap-font
-  metrics).
+  overlay toggling, window letterboxing, round-winner state, bitmap-font
+  metrics, the audio cue state machine, round-call ordering and the volume
+  settings scene, the dedicated-key mini fireball, the tiny-projectile CCD
+  sweep, the high-attack and medium-kick hitbox heights and the crouch pose).
 * `ruff check` — all checks passed; `ruff format --check` — clean.
-* Headless CPU match: `ticks=900 phase=fightinghealth=(113,55)` (CPU traders land hits).
+* Headless CPU match: `ticks=900 phase=fighting rounds=[0, 0] health=(66,76)`
+  (CPU traders land hits).
 * Real multicast loopback smoke: `handshake=ok`, snapshots received, packet
   counters moving.
+* Real mixer smoke (SDL dummy video): title → select → round → fight switched
+  `music.title` → `music.select` → `music.round_start` → `music.ryu`, with
+  announcer channels playing; "you" then "win" were verified to play in order
+  on one channel, the settings menu moved the live music volume 0.5 → 0.4, and
+  a full CPU match ran intro → two round results → match over without a mixer
+  error.
+* Mini fireball smoke (SDL dummy video): `F` produced `mini_hadouken` with its
+  voice, its 4×4 ball moved 48 px in one tick, and the rendered frame showed
+  the streak and bright core; QCF+MK produced `hadouken` again.
 
 A two-*machine* LAN session was not available here, so the transport was
 exercised with real multicast sockets both in-process and across **two OS
@@ -427,8 +473,11 @@ otherwise every worker spawns a BLAS thread per core and the pool ends up 7x
 
 ## Limitations
 
-* Ryu and Ken only; no super moves, bonus stages, endings, arcade ladder or
-  sound (none was supplied).
+* Ryu and Ken only; no super moves, bonus stages, endings or arcade ladder.
+  Only their themes and the `shoto`/`male` voices are used; the rest of the
+  supplied soundtrack belongs to absent characters and modes.
+* A draw round has no announcer call, and audio volumes are session-only: no
+  settings file is written, so they reset on restart.
 * Frame data and hitboxes are authored recreation values, not extracted ROM
   data; animation-to-band mapping is curated from the sheets and may not match
   every arcade frame.

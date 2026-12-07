@@ -25,10 +25,17 @@ class Projectile:
     life: int = 90
     alive: bool = True
     previous_x: int = 0
+    move_id: str = "hadouken"
 
     @classmethod
     def spawn(
-        cls, owner: int, direction: int, x_pixels: float, spec: ProjectileSpec
+        cls,
+        owner: int,
+        direction: int,
+        x_pixels: float,
+        spec: ProjectileSpec,
+        *,
+        move_id: str = "hadouken",
     ) -> Projectile:
         x = to_units(x_pixels)
         return cls(
@@ -38,6 +45,7 @@ class Projectile:
             x=x,
             life=spec.lifetime,
             previous_x=x,
+            move_id=move_id,
         )
 
     def update(self) -> None:

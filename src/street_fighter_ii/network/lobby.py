@@ -117,6 +117,8 @@ class LobbyScene(Scene):
         self._last_now = time.monotonic()
 
     def enter(self) -> None:
+        # The lobby is a menu state, so it keeps the title theme going.
+        self.app.assets.audio.music("music.title")
         try:
             self.transport.open()
         except TransportError as error:

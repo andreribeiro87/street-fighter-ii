@@ -62,4 +62,5 @@ INPUT_DELAY_TICKS = 3
 INPUT_LOOKAHEAD_TICKS = 60
 SNAPSHOT_INTERVAL_TICKS = 2
 MAX_PACKET_BYTES = 1200
-PROTOCOL_VERSION = 2
+#: 3: projectile snapshots carry their move id (two fireball kinds).
+PROTOCOL_VERSION = 3

@@ -175,7 +175,7 @@ def build_moves(character: str) -> dict[str, Move]:
             16,
             19,
             12,
-            _box(20, 52, 58, 88),
+            _box(20, 72, 58, 96),
             priority=3,
             pushback=5,
             strength="heavy",
@@ -210,7 +210,7 @@ def build_moves(character: str) -> dict[str, Move]:
             14,
             17,
             11,
-            _box(18, 30, 60, 62),
+            _box(18, 56, 60, 84),
             priority=3,
             strength="medium",
         ),
@@ -227,7 +227,7 @@ def build_moves(character: str) -> dict[str, Move]:
             19,
             21,
             13,
-            _box(20, 26, 66, 78),
+            _box(20, 62, 66, 96),
             priority=4,
             pushback=6,
             strength="heavy",
@@ -408,6 +408,37 @@ def build_moves(character: str) -> dict[str, Move]:
             projectile=ProjectileSpec(),
             priority=5,
             strength="heavy",
+        ),
+    )
+    # Dedicated fireball key (F/H): a tiny, very fast fireball.  Its size and
+    # speed are deliberate — a discrete end-of-tick check steps over a body
+    # between two frames, so the hit relies on the swept SAT in collision/ccd.py.
+    add(
+        "mini_hadouken",
+        Move(
+            id="mini_hadouken",
+            animation="hadouken",
+            stance="stand",
+            button=Button.FIREBALL,
+            startup=9,
+            active=2,
+            recovery=20,
+            damage=6,
+            hitstun=12,
+            blockstun=8,
+            chip=1,
+            pushback=2,
+            projectile=ProjectileSpec(
+                speed=48,
+                damage=6,
+                hitstun=12,
+                blockstun=8,
+                lifetime=10,
+                half_width=2,
+                half_height=2,
+            ),
+            priority=5,
+            strength="light",
         ),
     )
     add(

@@ -10,7 +10,8 @@ Ryu vs Ken is split into four layers that only depend downwards:
         ├─────────────────────────────────────────────┤
         │  core/  fixed · input · command · FSM · ...  │  engine-independent rules
         ├─────────────────────────────────────────────┤
-        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing
+        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing,
+        │                                              │  audio, resources
         ├─────────────────────────────────────────────┤
         │  collision/  hull · SAT · GJK · CCD          │  geometry
         └─────────────────────────────────────────────┘
@@ -26,8 +27,9 @@ is author-time only.
 
 ```python
 open / close / poll_events / now / delay
-load_image / load_bitmap_font / begin_frame
+load_image / load_bitmap_font / load_sound / begin_frame
 draw_image / draw_rect / draw_ellipse / draw_text / measure_text / end_frame
+play_sound / play_sound_pair / play_music / stop_music / set_music_volume
 ```
 
 Text is drawn with the arcade's 8×8 bitmap font (`assets/sprites/34-game-text-fonts.png`,
@@ -36,10 +38,10 @@ multiples of 8; the engine caches scaled glyphs and falls back to a TrueType fac
 when no bitmap font is registered.
 
 Everything crossing it is plain data: asset-id strings, integer rectangles,
-`(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect` or SDL event
-leaves an engine. `HeadlessEngine` implements the same interface for tests,
-CI and the CPU-only smoke run, so the entire game (minus pixels) is testable
-without a display.
+`(r,g,b)` tuples and `InputEvent(kind, key)`. No `Surface`, `Rect`, `Sound` or
+SDL event leaves an engine. `HeadlessEngine` implements the same interface for
+tests, CI and the CPU-only smoke run, so the entire game (minus pixels and
+sound) is testable without a display.
 
 The simulation contracts are also small:
 
@@ -68,6 +70,42 @@ Per tick, `Match.step` runs:
    applying damage).
 5. `_update_projectiles()` and round checks.
 6. Observer events are published after resolution.
+
+## Audio
+
+`game/audio.py` is the only module that knows which supplied file plays when:
+
+| Role | Files | Used for |
+| --- | --- | --- |
+| state music | `background/` (streamed, looped) | title, select, round intro, fighter theme, round result, victory / game over |
+| announcer | `announcer/` and `announcer/countries/` (preloaded) | round, final round, fight, win, lose, perfect, select-screen country |
+| fighter voices | `characters/` (preloaded) | specials, throws and K.O. (`shoto` / `male` scopes) |
+
+`AudioDirector` loads the tree through the engine, drops missing files and
+switches state music only when the cue actually changes. `MatchAudio` is
+sampled by `FightScene` once per tick: phase transitions fire the announcer
+calls and state music, a new `fighter.move.id` fires that move's voice, and
+entering `ko` fires the K.O. voice. Sampling instead of subscribing to the
+event bus is deliberate — the network client restores snapshots and never runs
+the simulation, so a bus-only listener would leave it silent. Edge-triggering
+keeps every cue to once per transition.
+
+Round calls are split across clips: `round.wav` then the spoken number
+(`1.wav`…), and only the deciding third round (2 × rounds − 1) uses
+`final.wav`. Round results queue `you.wav` + `win.wav`/`lose.wav` through
+`play_sound_pair`, which uses one mixer channel so the second clip follows the
+first instead of overlapping it; `perfect.wav` replaces the phrase on a
+flawless round.
+
+`SettingsScene` (title screen) exposes music and effect volumes in 10% steps:
+`AudioDirector.set_music_volume` clamps the value and pushes it to the playing
+track through `Engine.set_music_volume`, so the change is audible immediately;
+effect volume applies to the next effect. Values are session-only.
+
+`PygameEngine` owns the mixer (effects preloaded, music streamed); when the host
+has no audio device the mixer stays uninitialised and every audio call is a
+no-op. `HeadlessEngine` records loaded ids and played cues, so the state
+machine is covered by ordinary headless tests.
 
 ## Patterns → code
 
@@ -143,6 +181,9 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
 * **CCD** — swept SAT intersects the per-axis overlap intervals over the tick's
   relative translation and returns the earliest time of impact. A shape change
   between ticks is covered by testing the new pose immediately.
+  The mini fireball (4×4 px at 48 px/tick) is the stress case: its
+  end-of-tick pose can be clear of the body, so the swept pair is the only
+  thing that reports the hit.
 
 The test suite cross-checks GJK against an independent segment-edge distance and
 the broad phase against brute-force pair enumeration.
@@ -154,7 +195,11 @@ consecutive frames by the fighter, so replays and the network cannot inject an
 extra press. Movement samples are stored as absolute numpad directions and
 mirrored by facing; `detect_special` matches `QCF`, `DP` and `QCB` backwards
 through the collapsed history, with Shoryuken checked before Hadouken because
-their patterns overlap.
+their patterns overlap. The mini fireball is a dedicated `FIREBALL` bit
+(`F`/`H`) rather than a motion: `Fighter.interpret` queues `mini_hadouken`
+directly, so QCF + kick is back to the hadouken. That bit is part of
+`ATTACK_BITS`, which is what keeps the network's missing-input fallback from
+replaying it. The move reuses the hadouken pose and shares its voice clip.
 
 ## Network
 
@@ -204,7 +249,9 @@ sequenceDiagram
   an attack would render only its first frame and idle would never advance.
   Between snapshots the client calls `Match.advance_animations()`, which ticks
   sprite animation without touching combat or movement — the client does not
-  simulate, but it still has to play looping animations.
+  simulate, but it still has to play looping animations. Projectiles carry
+  their `move_id`, so the client resolves the right spec (a mini fireball stays
+  mini); wire version 3 covers that field.
 * **No pausing in network matches.** Pausing skips `driver.advance`, which
   stops `poll()`; the peer then looks silent and the disconnect timeout fires.
   `FightScene` keys this off its own `role`, not `config.mode`, because menus
@@ -285,11 +332,12 @@ an oversized message is refused at encode time.
 | Suite | Covers |
 | --- | --- |
 | `tests/test_core.py` | input sanitising, edges, motion both facings, FSM guards, observer, commands |
-| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD, broad phase vs brute force, role filtering |
-| `tests/test_gameplay.py` | countdown, damage, guard, fireball, jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata |
+| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD (including a tiny fast projectile with no end-pose overlap), broad phase vs brute force, role filtering |
+| `tests/test_gameplay.py` | countdown, damage, guard, fireballs (big and mini, including the swept hit), jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata, high-attack and medium-kick hitbox heights and the crouch art |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
-| `tests/test_app.py` | menu flow, CPU fight through the fight scene, host/client scene sync with snapshots |
+| `tests/test_app.py` | menu flow, keyboard fireball bindings, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
+| `tests/test_audio.py` | cue loading, idempotent music switching, round-call order, win/lose phrases, volume settings, phase/announcer/voice cues, scene music wiring |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast
 sockets.

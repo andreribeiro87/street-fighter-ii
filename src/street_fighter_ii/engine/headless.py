@@ -31,6 +31,11 @@ class HeadlessEngine(Engine):
         self.frames = 0
         self.records: list[DrawRecord] = []
         self._current: list[DrawRecord] = []
+        self.sounds: dict[str, str] = {}
+        self.sound_plays: list[tuple[str, float]] = []
+        self.music: str | None = None
+        self.music_plays: list[tuple[str, bool]] = []
+        self.music_volume = 1.0
 
     # -- lifecycle -----------------------------------------------------------
     def open(self, title: str, width: int, height: int, scale: int = 3) -> None:
@@ -62,6 +67,35 @@ class HeadlessEngine(Engine):
 
     def has_image(self, asset_id: str) -> bool:
         return asset_id in self.images
+
+    # -- audio ---------------------------------------------------------------
+    def load_sound(self, asset_id: str, path: str) -> None:
+        self.sounds[asset_id] = path
+
+    def play_sound(self, asset_id: str, *, volume: float = 1.0) -> None:
+        self.sound_plays.append((asset_id, volume))
+
+    def play_sound_pair(self, first: str, second: str, *, volume: float = 1.0) -> None:
+        self.sound_plays.append((first, volume))
+        self.sound_plays.append((second, volume))
+
+    def play_music(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        loop: bool = True,
+        volume: float = 1.0,
+    ) -> None:
+        self.music = asset_id
+        self.music_plays.append((asset_id, loop))
+        self.music_volume = volume
+
+    def stop_music(self) -> None:
+        self.music = None
+
+    def set_music_volume(self, volume: float) -> None:
+        self.music_volume = volume
 
     # -- drawing -------------------------------------------------------------
     def begin_frame(self) -> None:

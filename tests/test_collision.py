@@ -214,6 +214,20 @@ class CollisionWorldTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertIsNotNone(hits[0].toi)
 
+    def test_tiny_fast_projectile_is_caught_by_the_sweep(self) -> None:
+        # A 4 px fireball covering 54 px in one tick: both end poses leave the
+        # body free, so only the swept projectile/hurt pair can report a hit.
+        world = CollisionWorld()
+        previous = Polygon.box(4, 70, 4, 4)
+        current = Polygon.box(58, 70, 4, 4)
+        hurt = Polygon.box(20, 40, 36, 56)
+        self.assertIsNone(overlap(current, hurt), "the end pose must miss")
+        world.add(Collider(0, "projectile", current, previous))
+        world.add(Collider(1, "hurt", hurt))
+        hits = world.collide()
+        self.assertEqual(len(hits), 1)
+        self.assertIsNotNone(hits[0].toi)
+
 
 if __name__ == "__main__":
     unittest.main()

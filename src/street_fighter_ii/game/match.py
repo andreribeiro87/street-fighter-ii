@@ -76,6 +76,7 @@ class ProjectileSnapshot(msgspec.Struct, frozen=True):
     x: int
     height: int
     life: int
+    move_id: str = "hadouken"
 
 
 class MatchSnapshot(msgspec.Struct, frozen=True):
@@ -278,7 +279,11 @@ class Match:
         offset = 44 if fighter.facing_right else -44
         origin = fighter.motion.x / SUBPIXEL + offset
         projectile = Projectile.spawn(
-            owner=fighter.index, direction=fighter.facing, x_pixels=origin, spec=spec
+            owner=fighter.index,
+            direction=fighter.facing,
+            x_pixels=origin,
+            spec=spec,
+            move_id=move.id,
         )
         self.projectiles.append(projectile)
         self.publish(MatchEvent(kind="projectile", tick=self.tick, actor=fighter.index))
@@ -525,6 +530,7 @@ class Match:
                 x=projectile.x,
                 height=projectile.height,
                 life=projectile.life,
+                move_id=projectile.move_id,
             )
             for projectile in self.projectiles
             if projectile.alive
@@ -582,7 +588,9 @@ class Match:
         self.projectiles = []
         for item in snapshot.projectiles:
             fighter = self.fighters[item.owner]
-            spec = fighter.character.move("hadouken").projectile
+            moves = fighter.character.moves
+            move = moves.get(item.move_id) or moves.get("hadouken")
+            spec = move.projectile if move is not None else None
             if spec is None:
                 continue
             self.projectiles.append(
@@ -594,5 +602,6 @@ class Match:
                     height=item.height,
                     life=item.life,
                     previous_x=item.x,
+                    move_id=item.move_id,
                 )
             )

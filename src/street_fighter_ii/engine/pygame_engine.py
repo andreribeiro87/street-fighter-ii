@@ -1,8 +1,8 @@
 """Pygame implementation of the engine interface.
 
 This is the only production module that imports ``pygame``.  It owns the
-window, the software back buffer, image/font caches and the mapping from SDL
-key constants to the logical key names used by the game.
+window, the software back buffer, image/font/sound caches, the mixer and the
+mapping from SDL key constants to the logical key names used by the game.
 """
 
 from __future__ import annotations
@@ -24,6 +24,10 @@ from street_fighter_ii.engine.keys import (
     KEY_TAB,
     KEY_UP,
 )
+
+AUDIO_FREQUENCY = 44100
+AUDIO_BUFFER = 512
+AUDIO_CHANNELS = 16
 
 _KEY_TABLE = {
     pygame.K_a: "a",
@@ -101,13 +105,23 @@ class PygameEngine(Engine):
         self._fonts: dict[int, pygame.font.Font] = {}
         self._bitmap_fonts: dict[str, tuple] = {}
         self._glyph_cache: dict[tuple[str, str, int], pygame.Surface] = {}
+        self._sounds: dict[str, pygame.mixer.Sound] = {}
+        self._music_asset: str | None = None
+        self._audio = False
         self._opened = False
 
     # -- lifecycle -----------------------------------------------------------
     def open(self, title: str, width: int, height: int, scale: int = 3) -> None:
         if self._opened:
             raise RuntimeError("engine already open")
+        # pre_init only takes effect for the init() below; when the host has no
+        # audio device the mixer silently stays uninitialised and every audio
+        # call becomes a no-op, so the game still runs.
+        pygame.mixer.pre_init(AUDIO_FREQUENCY, -16, 2, AUDIO_BUFFER)
         pygame.init()
+        self._audio = pygame.mixer.get_init() is not None
+        if self._audio:
+            pygame.mixer.set_num_channels(AUDIO_CHANNELS)
         self.width, self.height, self.scale = width, height, max(1, scale)
         self._window = pygame.display.set_mode(
             (width * self.scale, height * self.scale), pygame.RESIZABLE
@@ -120,6 +134,11 @@ class PygameEngine(Engine):
     def close(self) -> None:
         if not self._opened:
             return
+        if self._audio:
+            pygame.mixer.music.stop()
+        self._audio = False
+        self._sounds.clear()
+        self._music_asset = None
         self._images.clear()
         self._flipped.clear()
         self._fonts.clear()
@@ -167,6 +186,80 @@ class PygameEngine(Engine):
 
     def has_image(self, asset_id: str) -> bool:
         return asset_id in self._images
+
+    # -- audio ---------------------------------------------------------------
+    def load_sound(self, asset_id: str, path: str) -> None:
+        if not self._audio:
+            return
+        try:
+            self._sounds[asset_id] = pygame.mixer.Sound(path)
+        except pygame.error, FileNotFoundError:
+            # A corrupt or unsupported clip must not take the whole game down.
+            pass
+
+    def play_sound(self, asset_id: str, *, volume: float = 1.0) -> None:
+        if not self._audio:
+            return
+        sound = self._sounds.get(asset_id)
+        if sound is None:
+            return
+        sound.set_volume(max(0.0, min(1.0, volume)))
+        sound.play()
+
+    def play_sound_pair(self, first: str, second: str, *, volume: float = 1.0) -> None:
+        # Announcer phrases are split into separate clips ("you" + "win"), so
+        # the second has to follow the first instead of starting with it.
+        if not self._audio:
+            return
+        sounds: list[pygame.mixer.Sound] = []
+        for cue in (first, second):
+            sound = self._sounds.get(cue)
+            if sound is not None:
+                sounds.append(sound)
+        if not sounds:
+            return
+        channel = pygame.mixer.find_channel(True)
+        if channel is None:  # pragma: no cover - mixer always has channels
+            sounds[0].set_volume(max(0.0, min(1.0, volume)))
+            sounds[0].play()
+            return
+        channel.set_volume(max(0.0, min(1.0, volume)))
+        channel.play(sounds[0])
+        if len(sounds) > 1:
+            channel.queue(sounds[1])
+
+    def play_music(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        loop: bool = True,
+        volume: float = 1.0,
+    ) -> None:
+        if not self._audio:
+            return
+        if asset_id == self._music_asset and pygame.mixer.music.get_busy():
+            return
+        try:
+            pygame.mixer.music.stop()
+            pygame.mixer.music.load(path)
+            pygame.mixer.music.set_volume(max(0.0, min(1.0, volume)))
+            pygame.mixer.music.play(-1 if loop else 0)
+        except pygame.error:
+            self._music_asset = None
+            return
+        self._music_asset = asset_id
+
+    def stop_music(self) -> None:
+        if not self._audio:
+            return
+        pygame.mixer.music.stop()
+        self._music_asset = None
+
+    def set_music_volume(self, volume: float) -> None:
+        if not self._audio:
+            return
+        pygame.mixer.music.set_volume(max(0.0, min(1.0, volume)))
 
     # -- drawing -------------------------------------------------------------
     def begin_frame(self) -> None:

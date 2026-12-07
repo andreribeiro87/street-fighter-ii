@@ -22,6 +22,7 @@ from street_fighter_ii.controllers.cpu import CpuController
 from street_fighter_ii.engine.base import Engine, InputEvent
 from street_fighter_ii.engine.loop import GameLoop
 from street_fighter_ii.game.assets import AssetCatalogue
+from street_fighter_ii.game.audio import CHARACTER_COUNTRY, MatchAudio
 from street_fighter_ii.game.match import Match, Phase
 from street_fighter_ii.game.render import MatchRenderer
 from street_fighter_ii.game.rules import (
@@ -36,6 +37,7 @@ WHITE = (240, 240, 240)
 YELLOW = (255, 222, 60)
 GREY = (150, 150, 160)
 DARK = (16, 16, 22)
+VOLUME_STEP = 0.1
 
 
 @dataclass
@@ -232,8 +234,12 @@ class TitleScene(MenuScene):
             "1 player (scripted CPU)",
             "2 players (same keyboard)",
             "Multiplayer on local network",
+            "Settings",
             "Quit",
         ]
+
+    def enter(self) -> None:
+        self.app.assets.audio.music("music.title")
 
     def activate(self, index: int) -> None:
         config = self.app.config
@@ -241,6 +247,9 @@ class TitleScene(MenuScene):
             self.app.running = False
             return
         if index == 3:
+            self.app.set_scene(SettingsScene(self.app))
+            return
+        if index == 2:
             from street_fighter_ii.network.lobby import LobbyScene
 
             config.mode = "network"
@@ -299,23 +308,115 @@ class TitleScene(MenuScene):
         engine.end_frame()
 
 
+class SettingsScene(MenuScene):
+    """Audio volumes, adjusted live; intentionally session-only."""
+
+    def __init__(self, app: App) -> None:
+        super().__init__(app)
+        self.options = ["Music volume", "Sound effects", "Back"]
+
+    def enter(self) -> None:
+        self.app.assets.audio.music("music.title")
+
+    def handle_event(self, event: InputEvent) -> None:
+        if event.kind != "key_down":
+            return
+        if event.key in {"w", "up"}:
+            self.move(-1)
+        elif event.key in {"s", "down"}:
+            self.move(1)
+        elif event.key in {"a", "left"}:
+            self.adjust(-VOLUME_STEP)
+        elif event.key in {"d", "right"}:
+            self.adjust(VOLUME_STEP)
+        elif event.key in {"enter", "space"}:
+            self.activate(self.index)
+        elif event.key == "escape":
+            self.app.set_scene(TitleScene(self.app))
+
+    def adjust(self, delta: float) -> None:
+        audio = self.app.assets.audio
+        if self.index == 0:
+            audio.set_music_volume(audio.music_volume + delta)
+        elif self.index == 1:
+            audio.set_sfx_volume(audio.sfx_volume + delta)
+
+    def activate(self, index: int) -> None:
+        if index == 2:
+            self.app.set_scene(TitleScene(self.app))
+
+    def render(self) -> None:
+        engine = self.app.engine
+        audio = self.app.assets.audio
+        values = (
+            f"{round(audio.music_volume * 100)}%",
+            f"{round(audio.sfx_volume * 100)}%",
+            "",
+        )
+        engine.begin_frame()
+        engine.draw_rect((0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT), (10, 12, 18))
+        engine.draw_rect((24, 16, LOGICAL_WIDTH - 48, 40), (12, 14, 22))
+        engine.draw_text(
+            "SETTINGS",
+            (LOGICAL_WIDTH // 2, 28),
+            size=16,
+            color=YELLOW,
+            align="center",
+        )
+        engine.draw_rect((48, 84, LOGICAL_WIDTH - 96, 80), (12, 14, 22))
+        for index, option in enumerate(self.options):
+            selected = index == self.index
+            prefix = "> " if selected else "  "
+            engine.draw_text(
+                prefix + option,
+                (96, 92 + index * 18),
+                size=8,
+                color=YELLOW if selected else WHITE,
+            )
+            if values[index]:
+                engine.draw_text(
+                    values[index],
+                    (288, 92 + index * 18),
+                    size=8,
+                    color=YELLOW if selected else WHITE,
+                    align="right",
+                )
+        engine.draw_text(
+            "W/S choose - A/D adjust - Esc back",
+            (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
+            size=8,
+            color=GREY,
+            align="center",
+        )
+        engine.end_frame()
+
+
 class CharacterSelectScene(Scene):
     def __init__(self, app: App) -> None:
         super().__init__(app)
         self.pick = 0
         self.keys = list(self.app.assets.characters.keys())
 
+    def enter(self) -> None:
+        self.app.assets.audio.music("music.select")
+        self._announce_country()
+
     def handle_event(self, event: InputEvent) -> None:
         if event.kind != "key_down":
             return
         if event.key in {"a", "left"}:
             self.pick = (self.pick - 1) % len(self.keys)
+            self._announce_country()
         elif event.key in {"d", "right"}:
             self.pick = (self.pick + 1) % len(self.keys)
+            self._announce_country()
         elif event.key in {"enter", "space"}:
             self.start_fight(self.keys[self.pick])
         elif event.key == "escape":
             self.app.set_scene(TitleScene(self.app))
+
+    def _announce_country(self) -> None:
+        self.app.assets.audio.play(CHARACTER_COUNTRY.get(self.keys[self.pick], ""))
 
     def start_fight(self, first_key: str) -> None:
         characters = self.app.assets.characters
@@ -387,6 +488,9 @@ class FightScene(Scene):
         self.role = role
         self.driver: MatchDriver = driver or self._build_local_driver()
         self.renderer = MatchRenderer(app.engine, app.assets, debug=app.config.debug)
+        self.match_audio = MatchAudio(
+            app.assets.audio, perspective=getattr(self.driver, "player", 0)
+        )
         self.paused = False
         self.show_debug = app.config.debug
         self.status = ""
@@ -418,10 +522,11 @@ class FightScene(Scene):
         return LocalDriver(first, second)
 
     def enter(self) -> None:
-        pass
+        self.match_audio.sync(self.match)
 
     def exit(self) -> None:
         self.driver.close()
+        self.match_audio.stop()
 
     def handle_event(self, event: InputEvent) -> None:
         # A network match must never pause: pausing stops poll(), which looks
@@ -455,19 +560,39 @@ class FightScene(Scene):
             return
         self.driver.advance(self.match)
         self.keyboard.consume_latch()
+        self.match_audio.sync(self.match)
         self.status = self.driver.status()
         if self.match.phase is Phase.MATCH_OVER and self.match.phase_timer <= 0:
-            self.app.set_scene(ResultsScene(self.app, self.match, self.role))
+            self.app.set_scene(
+                ResultsScene(
+                    self.app,
+                    self.match,
+                    self.role,
+                    perspective=self.match_audio.perspective,
+                )
+            )
 
     def render(self) -> None:
         self.renderer.render(self.match, paused=self.paused, message=self.status)
 
 
 class ResultsScene(Scene):
-    def __init__(self, app: App, match: Match, role: str) -> None:
+    def __init__(
+        self, app: App, match: Match, role: str, *, perspective: int = 0
+    ) -> None:
         super().__init__(app)
         self.match = match
         self.role = role
+        self.perspective = perspective
+
+    def enter(self) -> None:
+        audio = self.app.assets.audio
+        if self.match.winner < 0:
+            audio.stop_music()
+        elif self.match.winner == self.perspective:
+            audio.music("music.victory", loop=False)
+        else:
+            audio.music("music.game_over", loop=False)
 
     def handle_event(self, event: InputEvent) -> None:
         if event.kind == "key_down" and event.key in {"enter", "space", "escape"}:

@@ -21,6 +21,10 @@ class InputTests(unittest.TestCase):
         mask = sanitize_mask(int(Button.LEFT | Button.RIGHT | Button.UP | Button.DOWN))
         self.assertEqual(mask, 0)
 
+    def test_the_dedicated_fireball_bit_survives_sanitising(self) -> None:
+        mask = sanitize_mask(int(Button.FIREBALL))
+        self.assertEqual(mask, int(Button.FIREBALL))
+
     def test_edges_are_computed_from_consecutive_frames(self) -> None:
         previous = InputFrame(0)
         current = InputFrame(int(Button.LP))

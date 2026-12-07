@@ -64,6 +64,32 @@ class Engine(ABC):
     def has_image(self, asset_id: str) -> bool:
         return True
 
+    # -- audio ---------------------------------------------------------------
+    def load_sound(self, asset_id: str, path: str) -> None:
+        """Preload a short effect.  Engines without audio ignore this."""
+
+    def play_sound(self, asset_id: str, *, volume: float = 1.0) -> None:
+        """Play a preloaded effect once (no-op when the id is unknown)."""
+
+    def play_sound_pair(self, first: str, second: str, *, volume: float = 1.0) -> None:
+        """Play two preloaded effects back to back (e.g. "you" then "win")."""
+
+    def play_music(
+        self,
+        asset_id: str,
+        path: str,
+        *,
+        loop: bool = True,
+        volume: float = 1.0,
+    ) -> None:
+        """Stream a background track, replacing whatever was playing."""
+
+    def stop_music(self) -> None:
+        """Stop the current background track."""
+
+    def set_music_volume(self, volume: float) -> None:
+        """Set the volume of the current track without restarting it."""
+
     # -- frame drawing -------------------------------------------------------
     @abstractmethod
     def begin_frame(self) -> None: ...

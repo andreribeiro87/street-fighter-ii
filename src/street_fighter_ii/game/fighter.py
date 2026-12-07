@@ -223,6 +223,10 @@ class Fighter:
         if not pressed or not self.actionable():
             return
         if pressed & int(ATTACK_BITS):
+            if pressed & int(Button.FIREBALL):
+                if self.character.moves.get("mini_hadouken") is not None:
+                    self.commands.push(AttackCommand("mini_hadouken"))
+                return
             special = None
             if not self.airborne:
                 special = detect_special(

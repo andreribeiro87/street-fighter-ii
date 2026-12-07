@@ -28,13 +28,15 @@ class Button(IntFlag):
     LK = 1 << 7
     MK = 1 << 8
     HK = 1 << 9
+    FIREBALL = 1 << 10
 
 
 DIRECTION_BITS = Button.LEFT | Button.RIGHT | Button.UP | Button.DOWN
 PUNCH_BITS = Button.LP | Button.MP | Button.HP
 KICK_BITS = Button.LK | Button.MK | Button.HK
-ATTACK_BITS = PUNCH_BITS | KICK_BITS
-ALL_BITS = 0x3FF
+#: Buttons that start an attack: the six strikes plus the dedicated fireball key.
+ATTACK_BITS = PUNCH_BITS | KICK_BITS | Button.FIREBALL
+ALL_BITS = 0x7FF
 
 #: Strength used when several attack buttons are pressed on the same tick.
 STRENGTH_ORDER = (

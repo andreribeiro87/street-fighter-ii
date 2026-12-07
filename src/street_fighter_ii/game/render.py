@@ -64,6 +64,20 @@ class MatchRenderer:
                 projectile.spec.half_width * 2,
                 projectile.spec.half_height * 2,
             )
+            travelled = centre_x - floor_pixels(projectile.previous_x)
+            if abs(travelled) > width * 2:
+                # The mini fireball covers most of a body per tick; a streak
+                # keeps its single drawn position readable.
+                left = min(centre_x, floor_pixels(projectile.previous_x))
+                engine.draw_ellipse(
+                    (
+                        left - width // 2,
+                        centre_y - height // 2,
+                        abs(travelled) + width,
+                        max(2, height),
+                    ),
+                    (185, 90, 25),
+                )
             engine.draw_ellipse(
                 (
                     centre_x - width // 2 - 3,
@@ -261,7 +275,7 @@ class MatchRenderer:
         if match.phase is not Phase.FIGHTING:
             return
         self.engine.draw_text(
-            "ESC menu - F1 collision boxes",
+            "ESC menu - F1 boxes - F/H fireball",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 12),
             size=8,
             color=(200, 200, 200),

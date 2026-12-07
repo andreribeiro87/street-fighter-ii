@@ -25,6 +25,7 @@ PLAYER_KEYS: dict[int, dict[str, Button]] = {
         "v": Button.LK,
         "b": Button.MK,
         "n": Button.HK,
+        "f": Button.FIREBALL,
     },
     1: {
         "up": Button.UP,
@@ -37,6 +38,7 @@ PLAYER_KEYS: dict[int, dict[str, Button]] = {
         "u": Button.LK,
         "i": Button.MK,
         "o": Button.HK,
+        "h": Button.FIREBALL,
     },
 }
 
