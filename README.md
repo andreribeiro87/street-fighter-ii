@@ -23,7 +23,7 @@ arcade's own 8×8 bitmap font from the supplied rip, so it stays pixel-crisp:
 ## Quick start
 
 ```bash
-uv sync                                   # pygame-ce + msgspec, Python 3.15
+uv sync                                   # pygame-ce + msgspec, Python 3.14
 uv run street-fighter-ii                  # console script
 .venv/bin/python -m street_fighter_ii     # or a module entry point
 .venv/bin/python -m street_fighter_ii --headless --ticks 900
@@ -235,6 +235,196 @@ processes** (`tools/multicast_pair.py`: `host: join received, ack sent`,
 `client: join ack received`) plus an in-memory transport for deterministic tests.
 Expect to verify firewall/multicast behaviour on the target network.
 
+## Learned AI opponent
+
+A small policy trained with PPO and self-play plays the game. It is **optional**:
+nothing in `game/`, `core/` or `network/` imports it, and the game runs unchanged
+without torch.
+
+```bash
+uv run street-fighter-ii --mode model          # play against it
+uv run street-fighter-ii --mode model --checkpoint models/policy.pt
+```
+
+| | |
+| --- | --- |
+| Parameters | **407,825** |
+| Observation | 67 floats per frame, 4-frame stack |
+| Actions | 16 (movement, guard, throw, jump-ins, fast normals) |
+| Inference | **68 us/tick** — 0.4% of the 16.6 ms frame budget |
+| Training | 400 PPO iterations, ~90k steps each, 12 worker processes |
+
+### Measured results
+
+Against every strategy a human actually tries, 20 rounds each, on seeds never
+used in training:
+
+| Strategy | Human wins | Damage dealt | Damage taken |
+| --- | --- | --- | --- |
+| Mash A+D+Z+X | **0/20** | 35 | 320 |
+| Mash + walk forward | **0/20** | 68 | 320 |
+| Uniform random | **0/20** | 126 | 320 |
+| Random bursts (human-like) | **0/20** | 104 | 320 |
+| Turtle (hold back) | **0/20** | 0 | 320 |
+| Block + punish | **0/20** | 28 | 320 |
+| Throw spam | **0/20** | 0 | 320 |
+| Jump in | **0/20** | 15 | 320 |
+| Walk back + fireball | **0/20** | 40 | 320 |
+
+**0 wins in 180 rounds.** It also beats the game's own scripted CPU 60/60 across
+all three difficulties.
+
+### What the game actually is
+
+Measuring the scripted strategies first was what made this work. Three findings
+changed the design:
+
+* **Throws are unblockable** (22 damage, 2-frame startup). Holding back loses
+  0-320 to throw-spam.
+* **Jump-ins beat blocking**, blocking beats throws, and throws beat jump-ins —
+  a real rock-paper-scissors triangle, so no fixed strategy is unbeatable.
+* **`aggr` beats every fixed strategy 8/8**, including jump-in, throw-spam and
+  blocking. It only loses to itself, which is why it is the bar the policy is
+  scored against.
+
+### Four bugs that were hiding the result
+
+Each of these made the policy look worse than it was, or made a broken policy
+look good:
+
+1. **Greedy decoding was broken.** The evaluator took `argmax`, but the policy
+   was trained by sampling and its distribution stays fairly flat (entropy 2.55
+   of a possible 2.77). Argmax picked a 6-damage poke and won 0/10; sampling won
+   10/10. The evaluator now samples by default, with `--greedy` to opt in.
+2. **`MAX_TICKS` truncated real matches.** A best-of-three can need 18,720 ticks
+   (three 99-second rounds plus countdowns); the cap was 7,200. This showed up as
+   "KO 100%, win 0%" — the agent won rounds and was cut off before the match
+   resolved.
+3. **The reward was dominated by the time penalty.** Over a 1,700-tick episode
+   the penalty was 0.85 while a heavy hit was 0.1, so the only learnable signal
+   was "end the episode sooner". Damage is now scaled 10x and the win bonus is 5.
+4. **The action set had no jump-in.** `UP|HK` jumps straight up and lands
+   nothing; a jump-in needs `UP|RIGHT|HK`. Without it the policy could not beat a
+   blocking opponent at all.
+
+### The pixel policy
+
+A second agent plays the same game from **rendered frames only**. It never reads
+the simulation: the match is drawn into a headless surface, downscaled to 96x56,
+and the last four frames go to a CNN.
+
+```bash
+uv run street-fighter-ii --mode pixels
+```
+
+| | |
+| --- | --- |
+| Parameters | **463,217** inference (479,922 with the training-only state head) |
+| Input | 4 frames x 96x56 RGB = 12 channels |
+| Actions | 16 (same set as the state policy) |
+| Inference | **704 us/tick** — 4.2% of the frame budget |
+| Training | 150 PPO iterations, ~50k steps each, 12 workers rendering in parallel |
+
+Measured over 30 rounds per opponent on seeds never used in training:
+
+| Opponent | Win rate | KO rate | Mean health |
+| --- | --- | --- | --- |
+| `aggr` | **93%** | 100% | +105 |
+| `throw` | **100%** | 100% | +158 |
+| `jump` | **100%** | 100% | +154 |
+| `block` | **100%** | 100% | +160 |
+| `random` | **100%** | 100% | +148 |
+
+It is slightly weaker than the state policy (93% vs 100% against `aggr`), which
+is expected: it has to learn to see before it can learn to fight.
+
+#### What it took to make pixels work
+
+Four problems, each found by measurement:
+
+1. **Global average pooling made the agent blind.** `AdaptiveAvgPool2d(1)`
+   discards *where* things are, which is the one thing this task needs. The
+   feature vector was constant to within 0.0001 across completely different
+   frames. Replacing it with a 4x6 spatial grid fixed it.
+2. **The ReLU stack died.** Without BatchNorm only 10% of conv2 and 8% of conv3
+   units were active. BatchNorm after every convolution brought them to 40-55%.
+3. **The reward signal was too sparse to learn vision from.** After 20 iterations
+   the actor was still uniform (entropy 2.75 of 2.77) while the critic learned
+   normally. The fix is a **training-only state-prediction head**: the CNN must
+   recover the 65-float state vector from the image, which forces it to learn to
+   see. The head is dropped at inference, so the deployed agent still sees
+   nothing but pixels — the state is a teacher, not a crutch.
+4. **Monte-Carlo returns carried no per-action credit.** The terminal bonus is
+   ±5 while a hit is worth ~1, so within an episode the return was almost
+   constant (std 1.14, min/max exactly -5/+5). GAE(λ=0.95) bootstraps from the
+   critic at every step and gives a usable per-step signal (std 0.43).
+
+Two performance fixes were also needed: frames are kept as `uint8` numpy arrays
+rather than Python float lists (converting 16,128 values per tick cost 1,679 us,
+seven times the convolution itself), and the training batch stays `uint8` until
+each mini-batch (a 52k-step batch is 3.4 GB that way and 13.4 GB as float32).
+
+### Why you could beat it before
+
+Three bugs, each of which made the AI look far worse than it was. The first one
+is the reason mashing A+D+Z+X worked:
+
+1. **The title menu overwrote `--mode model`.** Picking any menu entry set
+   `config.mode` back to `cpu`, so launching with the flag and then choosing
+   "1 player" silently gave you the *scripted CPU*, not the learned policy. That
+   CPU loses 20/20 to mashing on `facil` and 19/20 on `normal` — exactly the
+   symptom. The menu now has an explicit "1 player vs AI (learned policy)" entry
+   and no longer clobbers the flag.
+
+2. **The policy saw the match from the wrong side.** `encode()` always wrote
+   fighter 0 as "self", but the AI plays as player 1. It saw the human as
+   itself, so it walked the wrong way and attacked in the wrong direction. The
+   same policy won **10/10 as player 0 and 0/10 as player 1** against an
+   identical opponent. `encode(match, player=...)` now mirrors the view, and
+   training alternates seats so the policy learns both.
+
+3. **The guard was invisible.** `blocking` is a reaction flag the simulation
+   only sets while the opponent is mid-attack, so it read `False` on every tick
+   the agent was merely holding back. The agent could not tell that guarding was
+   doing anything, blocked on 3% of ticks, and lost 19/20 to block-and-punish.
+   The observation now carries `holding_back`, the thing the agent actually
+   controls.
+
+Two more fixes came out of the same investigation: the training opponent set
+was all aggressive melee (so zoning and turtling were never seen — the agent
+lost 20/20 to a fireball player), and the checkpoint metric selected on one
+favourite archetype rather than the worst one.
+
+### Why not a world model
+
+The first attempt was a JEPA world model with latent planning. It predicted well
+(1-step latent MSE 0.65x the persistence baseline, state probe MSE 0.0047) but
+could not win a round, for a measurable reason: **damage is a 0.8% event**, so a
+mean-squared-error objective learns to predict "no damage", which is right 99% of
+the time. A 200k-parameter probe reached only 2.9% precision at detecting a hit.
+PPO optimises winning directly, so it never has to predict damage — it just gets
+punished for not dealing it.
+
+The world-model code is still in `src/street_fighter_ii/ai/` (`world_model.py`,
+`planner.py`) and its tools still run, but the policy is what ships.
+
+### Training
+
+```bash
+uv run python tools/train_policy.py --iterations 250 --episodes 24 --workers 12
+uv run python tools/eval_policy.py --rounds 40
+```
+
+Training needs torch. On this machine the GPU is a Radeon 8060S (gfx1151):
+`rocm6.4` wheels segfault on it, so the nightly `rocm7.2` build is used, and the
+project runs on Python 3.14 so one venv serves both the game and training.
+
+Two performance notes worth keeping: the simulation is pure Python and cannot be
+vectorised on the GPU, so training runs episodes in worker processes (11.5k
+steps/s across 12); and each worker must call `torch.set_num_threads(1)`, because
+otherwise every worker spawns a BLAS thread per core and the pool ends up 7x
+*slower* than a single process.
+
 ## Limitations
 
 * Ryu and Ken only; no super moves, bonus stages, endings, arcade ladder or
@@ -245,3 +435,19 @@ Expect to verify firewall/multicast behaviour on the target network.
 * Trusted-LAN multiplayer: no authentication or encryption, one client per host,
   three-tick input delay, authoritative snapshots every two ticks rather than
   rollback; expect slight motion stepping on a laggy link.
+* Both AIs are trained against scripted opponents and self-play, not against
+  humans. The state policy beats every scripted baseline 100% and the game's own
+  CPU 60/60; the pixel policy reaches 93-100%. A skilled human will find patterns
+  neither has seen.
+* The pixel policy sees a 96x56 downscale of the 384x224 canvas. It cannot read
+  the timer or the health numbers precisely, only the bars -- which is roughly
+  what a player sees, but it is not the full-resolution image.
+* Both AIs sample from their policy rather than taking the argmax; argmax is
+  measurably worse (0/10 versus 10/10 against `aggr` for the state policy)
+  because the distribution stays fairly flat. `--greedy` exists but is not the
+  recommended mode.
+* `MatchSnapshot` is not a sufficient statistic for the simulation — restoring
+  it into a fresh match diverges in 20-36% of transitions, because it omits
+  `direction_history`, `hit_victims`, the previous pose and the combo/cancel
+  bookkeeping. The network path is unaffected (the host is authoritative), but
+  anything that needs an exact state copy must carry those fields too.

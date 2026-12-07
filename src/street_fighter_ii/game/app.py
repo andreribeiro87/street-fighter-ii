@@ -40,7 +40,9 @@ DARK = (16, 16, 22)
 
 @dataclass
 class AppConfig:
-    mode: str = "cpu"  # cpu | local | network
+    mode: str = "cpu"  # cpu | local | network | model | pixels
+    checkpoint: str = "models/policy.pt"
+    pixel_checkpoint: str = "models/pixel-policy.pt"
     difficulty: str = "normal"
     scale: int = 3
     debug: bool = False
@@ -226,7 +228,8 @@ class TitleScene(MenuScene):
     def __init__(self, app: App) -> None:
         super().__init__(app)
         self.options = [
-            "1 player (CPU)",
+            "1 player vs AI (learned policy)",
+            "1 player (scripted CPU)",
             "2 players (same keyboard)",
             "Multiplayer on local network",
             "Quit",
@@ -234,16 +237,24 @@ class TitleScene(MenuScene):
 
     def activate(self, index: int) -> None:
         config = self.app.config
-        if index == 3:
+        if index == 4:
             self.app.running = False
             return
-        if index == 2:
+        if index == 3:
             from street_fighter_ii.network.lobby import LobbyScene
 
             config.mode = "network"
             self.app.set_scene(LobbyScene(self.app))
             return
-        config.mode = "cpu" if index == 0 else "local"
+        # Index 0 is the learned policy, 1 the scripted CPU, 2 two players.
+        # ``--mode model`` used to be silently overwritten here, which meant a
+        # player who launched with the flag fought the scripted CPU anyway.
+        if index == 0:
+            # Keep whatever mode the CLI asked for, unless it asked for the
+            # pixel policy, in which case that is what gets built.
+            config.mode = "pixels" if config.mode == "pixels" else "model"
+        else:
+            config.mode = "cpu" if index == 1 else "local"
         self.app.set_scene(CharacterSelectScene(self.app))
 
     def render(self) -> None:
@@ -383,7 +394,22 @@ class FightScene(Scene):
     def _build_local_driver(self) -> MatchDriver:
         config = self.app.config
         first: Controller = KeyboardController(self.keyboard, 0)
-        if config.mode == "cpu":
+        if config.mode == "model":
+            # The learned policy.  Imported lazily so the game still runs on a
+            # machine without torch or without a trained checkpoint.
+            from street_fighter_ii.ai.controller import PolicyController
+
+            second: Controller = PolicyController(
+                self.match, player=1, checkpoint=config.checkpoint
+            )
+        elif config.mode == "pixels":
+            # The pixel policy: same game, but it only sees rendered frames.
+            from street_fighter_ii.ai.pixel_controller import PixelPolicyController
+
+            second: Controller = PixelPolicyController(
+                self.match, player=1, checkpoint=config.pixel_checkpoint
+            )
+        elif config.mode == "cpu":
             second: Controller = CpuController(
                 difficulty=config.difficulty, seed=self.match.seed
             )

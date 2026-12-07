@@ -9,10 +9,12 @@ from __future__ import annotations
 import unittest
 
 from street_fighter_ii.controllers.cpu import CpuController
+from street_fighter_ii.core.command import AttackCommand
 from street_fighter_ii.core.input import Button, InputFrame
 from street_fighter_ii.game.app import observe
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
+from street_fighter_ii.game.rules import ROUND_END_TICKS
 
 
 def press(*buttons: Button) -> InputFrame:
@@ -32,6 +34,32 @@ class MatchTestCase(unittest.TestCase):
 
     def make_match(self) -> Match:
         return Match(self.characters["ryu"], self.characters["ken"])
+
+    def test_queued_command_cannot_fire_during_victory(self) -> None:
+        """A command queued on the last fighting tick must not fire in the pose.
+
+        ``victory`` has no outgoing transitions, so executing a buffered attack
+        there raised "illegal transition 'victory' -> 'attack'".  The planner
+        hit this on ~1 round in 10; the fix is that a victorious fighter is not
+        actionable.
+        """
+        match = self.make_match()
+        self.skip_countdown(match)
+        fighter = match.fighters[0]
+        fighter.commands.push(AttackCommand("stand_hp"))
+        fighter.fsm.force(fighter, "victory")
+        match.phase = Phase.ROUND_OVER
+        match.phase_timer = ROUND_END_TICKS
+        match.step(NEUTRAL, NEUTRAL)  # must not raise
+        self.assertEqual(fighter.fsm.current_name, "victory")
+
+    def test_victorious_fighter_is_not_actionable(self) -> None:
+        match = self.make_match()
+        self.skip_countdown(match)
+        fighter = match.fighters[0]
+        fighter.fsm.force(fighter, "victory")
+        self.assertFalse(fighter.actionable())
+        self.assertTrue(fighter.is_incapacitated())
 
     def skip_countdown(self, match: Match) -> None:
         for _ in range(200):

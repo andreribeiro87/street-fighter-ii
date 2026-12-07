@@ -224,3 +224,11 @@ build/
 
 # macOS metadata
 .DS_Store
+
+# Learned world model: the AI venv, generated data and checkpoints are local.
+.venv-ai/
+data/world-model/
+models/
+
+# Trained policy checkpoints are local artifacts.
+models/

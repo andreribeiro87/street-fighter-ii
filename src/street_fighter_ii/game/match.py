@@ -13,7 +13,6 @@ from enum import Enum
 
 import msgspec
 
-from street_fighter_ii.collision.hull import Polygon
 from street_fighter_ii.collision.sat import Contact
 from street_fighter_ii.collision.world import (
     ATTACK,
@@ -66,6 +65,8 @@ class FighterSnapshot(msgspec.Struct, frozen=True):
     invulnerable: bool
     crouching: bool
     pending_knockdown: bool
+    blocking: bool = False
+    holding_back: bool = False
     anim_elapsed: int = 0
 
 
@@ -307,12 +308,7 @@ class Match:
         for fighter in self.fighters:
             if fighter.hitstop > 0:
                 continue
-            push_shape = Polygon.from_points(
-                fighter.local_to_world(fighter.push_template())
-            )
-            push_previous = Polygon.from_points(
-                fighter.previous_local_to_world(fighter.push_template())
-            )
+            push_shape, push_previous = fighter.push_polygons()
             world.add(
                 Collider(
                     owner=fighter.index,
@@ -517,6 +513,8 @@ class Match:
                     invulnerable=fighter.invulnerable,
                     crouching=fighter.crouching,
                     pending_knockdown=fighter.pending_knockdown,
+                    blocking=fighter.blocking,
+                    holding_back=fighter.holding_back,
                     anim_elapsed=fighter.anim.elapsed,
                 )
             )
@@ -566,6 +564,7 @@ class Match:
             fighter.invulnerable = state.invulnerable
             fighter.crouching = state.crouching
             fighter.pending_knockdown = state.pending_knockdown
+            fighter.blocking = state.blocking
             move = fighter.character.moves.get(state.move_id)
             # AttackState.enter() reads pending_move, so supply it before the
             # transition; the restored tick/timer are applied afterwards because

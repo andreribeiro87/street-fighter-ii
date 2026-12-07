@@ -6,11 +6,18 @@ readme = "README.md"
 authors = [
     { name = "andre", email = "andrepedro2004@hotmail.com" }
 ]
-requires-python = ">=3.15"
+requires-python = ">=3.14"
 dependencies = [
     "msgspec>=0.22.0",
     "polars>=2.1.0",
     "pygame-ce>=2.5.8",
+]
+
+[project.optional-dependencies]
+# The learned AI opponent.  Not a base dependency: the game runs without it.
+ai = [
+    "numpy>=2.0",
+    "torch>=2.9",
 ]
 
 [project.scripts]

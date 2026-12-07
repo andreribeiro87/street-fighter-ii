@@ -53,6 +53,37 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from street_fighter_ii.game.match import Match
 
 
+#: Convex hulls of the authored local shapes, keyed by the shape itself.
+#:
+#: A hull depends only on the local geometry, never on where the fighter stands,
+#: so it is computed once and then translated.  This matters: the simulation
+#: rebuilt ~9 hulls per tick, and profiling showed ``convex_hull`` was the single
+#: largest cost in a training rollout (0.8 s of 2.3 s per episode).
+_HULL_CACHE: dict[tuple[Point, ...], Polygon] = {}
+
+
+def _local_polygon(shape: LocalShape) -> Polygon:
+    """Hull of a local shape, in local coordinates (feet at the origin)."""
+    key = tuple(shape)
+    cached = _HULL_CACHE.get(key)
+    if cached is None:
+        cached = Polygon.from_points([(x, -y) for x, y in shape])
+        _HULL_CACHE[key] = cached
+    return cached
+
+
+def _placed(shape: LocalShape, feet_x: float, feet_y: float, facing: int) -> Polygon:
+    """Local shape placed in world space, reusing the cached hull."""
+    local = _local_polygon(shape)
+    if facing >= 0:
+        return local.translated(feet_x, feet_y)
+    # Mirroring reverses winding, so the normals must be rebuilt; this path is
+    # rare enough (only the left-facing fighter) to keep it simple.
+    return Polygon.from_points(
+        [(feet_x - x, feet_y + y) for x, y in local.points]
+    )
+
+
 class Fighter:
     def __init__(
         self,
@@ -243,7 +274,11 @@ class Fighter:
         return self.fsm.is_in("attack")
 
     def is_incapacitated(self) -> bool:
-        return self.fsm.is_in("hitstun", "knockdown", "getup", "dizzy", "ko")
+        # ``victory`` belongs here: the round is over, the fighter is playing a
+        # pose, and the transition table gives it no outgoing edges.  Leaving it
+        # out let a command queued on the final tick of a round fire during the
+        # victory pose and raise "illegal transition 'victory' -> 'attack'".
+        return self.fsm.is_in("hitstun", "knockdown", "getup", "dizzy", "ko", "victory")
 
     # -- command handlers ----------------------------------------------------
     def command_move(self, direction: int, crouching: bool = False) -> bool:
@@ -445,28 +480,45 @@ class Fighter:
         return move.hitboxes
 
     def hurt_polygons(self) -> list[Polygon]:
+        feet_x, feet_y = self._feet_pixels()
         return [
-            Polygon.from_points(self.local_to_world(shape))
+            _placed(shape, feet_x, feet_y, self.facing)
             for shape in self.hurt_templates()
         ]
 
     def previous_hurt_polygons(self) -> list[Polygon]:
+        feet_x = self.previous_x / SUBPIXEL
+        feet_y = GROUND_Y - self.previous_height / SUBPIXEL
         return [
-            Polygon.from_points(self.previous_local_to_world(shape))
+            _placed(shape, feet_x, feet_y, self.facing)
             for shape in self.hurt_templates()
         ]
 
     def attack_polygons(self) -> list[Polygon]:
+        feet_x, feet_y = self._feet_pixels()
         return [
-            Polygon.from_points(self.local_to_world(shape))
+            _placed(shape, feet_x, feet_y, self.facing)
             for shape in self.active_hitboxes()
         ]
 
     def previous_attack_polygons(self) -> list[Polygon]:
+        feet_x = self.previous_x / SUBPIXEL
+        feet_y = GROUND_Y - self.previous_height / SUBPIXEL
         return [
-            Polygon.from_points(self.previous_local_to_world(shape))
+            _placed(shape, feet_x, feet_y, self.facing)
             for shape in self.active_hitboxes()
         ]
+
+    def push_polygons(self) -> tuple[Polygon, Polygon]:
+        """Current and previous pushbox, both from the cached hull."""
+        feet_x, feet_y = self._feet_pixels()
+        previous_x = self.previous_x / SUBPIXEL
+        previous_y = GROUND_Y - self.previous_height / SUBPIXEL
+        template = self.push_template()
+        return (
+            _placed(template, feet_x, feet_y, self.facing),
+            _placed(template, previous_x, previous_y, self.facing),
+        )
 
     # -- round lifecycle -----------------------------------------------------
     def reset_for_round(self, x_pixels: float, facing: int) -> None:

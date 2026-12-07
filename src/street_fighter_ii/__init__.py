@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="street-fighter-ii", description=__doc__)
     parser.add_argument(
         "--mode",
-        choices=("cpu", "local", "network"),
+        choices=("cpu", "local", "network", "model", "pixels"),
         default="cpu",
         help="starting game mode (menus can change it)",
     )
@@ -63,6 +63,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --headless: stop after this many simulation ticks",
     )
     parser.add_argument("--assets", default="", help="override the asset directory")
+    parser.add_argument(
+        "--checkpoint",
+        default="models/policy.pt",
+        help="with --mode model: path to the trained policy checkpoint",
+    )
+    parser.add_argument(
+        "--pixel-checkpoint",
+        default="models/pixel-policy.pt",
+        help="with --mode pixels: path to the trained pixel policy checkpoint",
+    )
     return parser
 
 
@@ -117,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         interface=args.interface,
         player_name=args.name,
+        checkpoint=args.checkpoint,
+        pixel_checkpoint=args.pixel_checkpoint,
     )
     app = App(engine, assets, config)
     try:

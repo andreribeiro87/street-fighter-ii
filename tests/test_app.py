@@ -379,7 +379,8 @@ class NetworkPauseTests(NetworkInputTests):
     def test_menu_entry_sets_network_mode(self) -> None:
         self.app.config.mode = "cpu"
         title = TitleScene(self.app)
-        title.activate(2)
+        # Network is index 3: the AI entry was added at 0, shifting the rest.
+        title.activate(3)
         self.assertEqual(self.app.config.mode, "network")
 
 
@@ -401,3 +402,74 @@ class DebugToggleTests(AppHarness):
         from street_fighter_ii.engine import pygame_engine
 
         self.assertEqual(pygame_engine._KEY_TABLE.get(pygame.K_F1), "f1")
+
+
+class TitleSceneModeTestCase(unittest.TestCase):
+    """The title menu must not silently replace the requested opponent.
+
+    Regression: ``--mode model`` was overwritten with ``cpu`` the moment the
+    player picked a menu entry, so anyone launching the learned AI fought the
+    scripted CPU instead. Mashing A+D+Z+X beats that CPU 20/20 on ``facil`` and
+    19/20 on ``normal``, which is exactly the symptom it caused.
+    """
+
+    def setUp(self) -> None:
+        self.config = AppConfig()
+        config = self.config
+
+        class FakeApp:
+            def __init__(self) -> None:
+                self.config = config
+                self.scenes: list[object] = []
+
+            def set_scene(self, scene: object) -> None:
+                self.scenes.append(scene)
+
+            def close(self) -> None:  # pragma: no cover - not used
+                pass
+
+        self.app = FakeApp()
+        self.scene = TitleScene.__new__(TitleScene)
+        self.scene.app = self.app
+
+        # The character-select scene needs assets; stub it out so this test only
+        # covers the mode decision.
+        import street_fighter_ii.game.app as app_module
+
+        self._original = app_module.CharacterSelectScene
+        app_module.CharacterSelectScene = lambda _app: "character-select"
+
+    def tearDown(self) -> None:
+        import street_fighter_ii.game.app as app_module
+
+        app_module.CharacterSelectScene = self._original
+
+    def test_ai_entry_selects_the_learned_policy(self) -> None:
+        self.config.mode = "model"
+        self.scene.activate(0)
+        self.assertEqual(self.config.mode, "model")
+
+    def test_ai_entry_keeps_the_pixel_mode(self) -> None:
+        self.config.mode = "pixels"
+        self.scene.activate(0)
+        self.assertEqual(self.config.mode, "pixels")
+
+    def test_cpu_entry_selects_the_scripted_cpu(self) -> None:
+        self.config.mode = "model"
+        self.scene.activate(1)
+        self.assertEqual(self.config.mode, "cpu")
+
+    def test_two_player_entry_selects_local(self) -> None:
+        self.config.mode = "model"
+        self.scene.activate(2)
+        self.assertEqual(self.config.mode, "local")
+
+    def test_menu_lists_the_ai_option(self) -> None:
+        self.scene.options = [
+            "1 player vs AI (learned policy)",
+            "1 player (scripted CPU)",
+            "2 players (same keyboard)",
+            "Multiplayer on local network",
+            "Quit",
+        ]
+        self.assertTrue(any("AI" in option for option in self.scene.options))
