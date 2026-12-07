@@ -11,7 +11,7 @@ import unittest
 
 from street_fighter_ii.controllers.base import KeyboardState
 from street_fighter_ii.controllers.cpu import CpuController
-from street_fighter_ii.core.input import Button
+from street_fighter_ii.core.input import Button, InputFrame
 from street_fighter_ii.core.services import Services
 from street_fighter_ii.engine.base import InputEvent
 from street_fighter_ii.engine.headless import HeadlessEngine
@@ -92,8 +92,69 @@ class KeyboardBindingTests(unittest.TestCase):
         keyboard.consume_latch()
         self.assertFalse(keyboard.mask_for(0) & int(Button.FIREBALL))
 
+    def test_solo_controls_accept_both_keyboard_layouts(self) -> None:
+        keyboard = KeyboardState()
+        keyboard.handle(InputEvent("key_down", "left"))
+        self.assertTrue(keyboard.mask_for(0, solo=True) & int(Button.LEFT))
+        self.assertFalse(keyboard.mask_for(0) & int(Button.LEFT))
+
 
 class LocalFightTests(AppHarness):
+    def test_left_arrow_walks_backward_in_solo_mode(self) -> None:
+        class NeutralController:
+            def choose_input(self, observation) -> InputFrame:
+                del observation
+                return InputFrame(0)
+
+        characters = load_characters()
+        self.app.config.mode = "model"
+        fight = FightScene(self.app, characters["ryu"], characters["ken"])
+        # Keep the AI controller in the setup, but stop its attacks so this
+        # test observes the human's walk rather than the intended block pose.
+        assert isinstance(fight.driver, LocalDriver)
+        fight.driver.controllers = (fight.driver.controllers[0], NeutralController())
+        for _ in range(160):
+            fight.tick()
+
+        fighter = fight.match.fighters[0]
+        self.assertEqual(fighter.facing, 1)
+        start = fighter.motion.x
+        fight.handle_event(InputEvent("key_down", "left"))
+        for _ in range(20):
+            fight.tick()
+        fight.handle_event(InputEvent("key_up", "left"))
+
+        self.assertLess(fighter.motion.x, start)
+        self.assertEqual(fighter.anim.animation.name, "walk_backward")
+
+    def test_back_keeps_walking_while_the_ai_attacks(self) -> None:
+        class AttackingController:
+            def choose_input(self, observation) -> InputFrame:
+                del observation
+                return InputFrame(int(Button.LP))
+
+        characters = load_characters()
+        self.app.config.mode = "model"
+        fight = FightScene(self.app, characters["ryu"], characters["ken"])
+        assert isinstance(fight.driver, LocalDriver)
+        fight.driver.controllers = (
+            fight.driver.controllers[0],
+            AttackingController(),
+        )
+        for _ in range(160):
+            fight.tick()
+
+        fighter = fight.match.fighters[0]
+        opponent = fight.match.fighters[1]
+        start = fighter.motion.x
+        fight.handle_event(InputEvent("key_down", "a"))
+        fight.tick()
+
+        self.assertEqual(opponent.fsm.current_name, "attack")
+        self.assertLess(fighter.motion.x, start)
+        self.assertEqual(fighter.anim.animation.name, "walk_backward")
+        self.assertFalse(fighter.crouching)
+
     def test_cpu_fight_advances_headlessly(self) -> None:
         characters = load_characters()
         fight = FightScene(self.app, characters["ryu"], characters["ken"])
@@ -449,8 +510,8 @@ class TitleSceneModeTestCase(unittest.TestCase):
         # ``__new__`` skips ``__init__``, so the real menu list has to be
         # supplied here.  Tests look entries up by name, never by index.
         self.scene.options = [
-            "1 player vs AI (learned policy)",
-            "1 player (scripted CPU)",
+            "1 player vs AI",
+            "1 player vs CPU",
             "2 players (same keyboard)",
             "Multiplayer on local network",
             "Settings",
@@ -471,17 +532,17 @@ class TitleSceneModeTestCase(unittest.TestCase):
 
     def test_ai_entry_selects_the_learned_policy(self) -> None:
         self.config.mode = "model"
-        self.scene.activate(self.scene.options.index("1 player vs AI (learned policy)"))
+        self.scene.activate(self.scene.options.index("1 player vs AI"))
         self.assertEqual(self.config.mode, "model")
 
     def test_ai_entry_keeps_the_pixel_mode(self) -> None:
         self.config.mode = "pixels"
-        self.scene.activate(self.scene.options.index("1 player vs AI (learned policy)"))
+        self.scene.activate(self.scene.options.index("1 player vs AI"))
         self.assertEqual(self.config.mode, "pixels")
 
     def test_cpu_entry_selects_the_scripted_cpu(self) -> None:
         self.config.mode = "model"
-        self.scene.activate(self.scene.options.index("1 player (scripted CPU)"))
+        self.scene.activate(self.scene.options.index("1 player vs CPU"))
         self.assertEqual(self.config.mode, "cpu")
 
     def test_two_player_entry_selects_local(self) -> None:

@@ -47,6 +47,12 @@ KEY_LABELS = {
     1: ("Setas", "J K L", "U I O"),
 }
 
+#: In a one-player match either keyboard layout can drive the human fighter.
+SOLO_KEYS: dict[str, Button] = {
+    **PLAYER_KEYS[0],
+    **PLAYER_KEYS[1],
+}
+
 
 @dataclass(frozen=True, slots=True)
 class FighterView:
@@ -109,8 +115,8 @@ class KeyboardState:
         self.held.clear()
         self._latched.clear()
 
-    def mask_for(self, player: int) -> int:
-        mapping = PLAYER_KEYS[player]
+    def mask_for(self, player: int, *, solo: bool = False) -> int:
+        mapping = SOLO_KEYS if solo else PLAYER_KEYS[player]
         mask = 0
         for key, button in mapping.items():
             if key in self.held or key in self._latched:
@@ -122,9 +128,12 @@ class KeyboardState:
 
 
 class KeyboardController:
-    def __init__(self, keyboard: KeyboardState, player: int) -> None:
+    def __init__(
+        self, keyboard: KeyboardState, player: int, *, solo: bool = False
+    ) -> None:
         self.keyboard = keyboard
         self.player = player
+        self.solo = solo
 
     def choose_input(self, observation: Observation) -> InputFrame:
-        return InputFrame(self.keyboard.mask_for(self.player))
+        return InputFrame(self.keyboard.mask_for(self.player, solo=self.solo))

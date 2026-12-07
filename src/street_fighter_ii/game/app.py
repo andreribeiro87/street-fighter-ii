@@ -230,8 +230,8 @@ class TitleScene(MenuScene):
     def __init__(self, app: App) -> None:
         super().__init__(app)
         self.options = [
-            "1 player vs AI (learned policy)",
-            "1 player (scripted CPU)",
+            "1 player vs AI",
+            "1 player vs CPU",
             "2 players (same keyboard)",
             "Multiplayer on local network",
             "Settings",
@@ -291,13 +291,13 @@ class TitleScene(MenuScene):
             color=YELLOW,
             align="center",
         )
-        engine.draw_rect((48, 84, LOGICAL_WIDTH - 96, 92), (12, 14, 22))
+        engine.draw_rect((48, 72, LOGICAL_WIDTH - 96, 116), (12, 14, 22))
         for index, option in enumerate(self.options):
             colour = YELLOW if index == self.index else WHITE
             prefix = "> " if index == self.index else "  "
             engine.draw_text(
                 prefix + option,
-                (LOGICAL_WIDTH // 2, 92 + index * 18),
+                (LOGICAL_WIDTH // 2, 80 + index * 18),
                 size=8,
                 color=colour,
                 align="center",
@@ -305,7 +305,7 @@ class TitleScene(MenuScene):
         engine.draw_text(
             "W/S or arrows to choose - Enter to confirm",
             (LOGICAL_WIDTH // 2, LOGICAL_HEIGHT - 14),
-            size=8,
+            size=4,
             color=GREY,
             align="center",
         )
@@ -501,7 +501,11 @@ class FightScene(Scene):
 
     def _build_local_driver(self) -> MatchDriver:
         config = self.app.config
-        first: Controller = KeyboardController(self.keyboard, 0)
+        # A one-player match has no second keyboard user, so accept both the
+        # WASD and arrow layouts for the human. Keep them separate in local
+        # two-player sessions, where the arrows belong to fighter two.
+        single_player = config.mode in {"cpu", "model", "pixels"}
+        first: Controller = KeyboardController(self.keyboard, 0, solo=single_player)
         if config.mode == "model":
             # The learned policy.  Imported lazily so the game still runs on a
             # machine without torch or without a trained checkpoint.

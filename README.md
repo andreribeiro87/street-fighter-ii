@@ -61,9 +61,9 @@ uv run street-fighter-ii                  # console script
 | Tatsumaki (hurricane kick) | `↓ ↙ ←` + any kick | knocks down | more hits |
 | Throw | close, `←/→` + medium/heavy punch or kick | ✓ | ✓ |
 
-Blocking is holding **back**. Standing guard stops high/mid and jumping attacks;
-crouching guard stops low attacks but loses to jump-ins. Specials chip a little
-health through guard. Best of three rounds, 99-second timer.
+Blocking is holding **down + back**. Crouching guard stops low attacks but
+loses to jump-ins. Holding back alone walks away from the opponent. Specials
+chip a little health through guard. Best of three rounds, 99-second timer.
 
 The mini fireball has its own key rather than a motion (`↓ ↘ →` + kick still
 throws the hadouken). It is deliberately tiny and fast: it can sit on either

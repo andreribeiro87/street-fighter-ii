@@ -46,22 +46,20 @@ class GroundedState(FighterState):
         left = fighter.input.held(Button.LEFT)
         right = fighter.input.held(Button.RIGHT)
 
-        if down:
-            fighter.crouching = True
-            fighter.motion.stop()
-            fighter.blocking = fighter.holding_back
-            fighter.play("block" if fighter.blocking else "crouch", restart=False)
-            return None
-
-        fighter.crouching = False
+        fighter.crouching = down
         moving = left != right
-        guarded = fighter.holding_back and (
-            fighter.opponent is not None and fighter.opponent.is_attacking()
+        # Back walks away from the opponent. Down + back controls the crouching
+        # guard, so its attacks cannot replace retreating with a standing block.
+        guarded = (
+            down
+            and fighter.holding_back
+            and fighter.opponent is not None
+            and fighter.opponent.is_attacking()
         )
         fighter.blocking = guarded
-        if guarded:
+        if down:
             fighter.motion.stop()
-            fighter.play("block", restart=False)
+            fighter.play("block" if guarded else "crouch", restart=False)
         elif moving:
             fighter.motion.set_walk(_walk_speed(fighter, right))
             walking_forward = (right and fighter.facing_right) or (
