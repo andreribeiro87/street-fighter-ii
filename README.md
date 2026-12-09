@@ -1,4 +1,4 @@
-# Street Fighter II — Ryu vs Ken (PyGame recreation)
+# Street Fighter II — Ryu vs Ken (PyGame / Bevy recreation)
 
 A playable recreation of Street Fighter II's core duel — Ryu against Ken on Ken's
 harbour stage — built for a software-engineering assignment. The point of the
@@ -24,9 +24,13 @@ arcade's own 8×8 bitmap font from the supplied rip, so it stays pixel-crisp:
 
 ```bash
 uv sync                                   # pygame-ce + msgspec, Python 3.14
-uv run street-fighter-ii                  # console script
+uv run street-fighter-ii                  # console script (pygame backend)
 .venv/bin/python -m street_fighter_ii     # or a module entry point
 .venv/bin/python -m street_fighter_ii --headless --ticks 900
+
+# Bevy (Rust) rendering backend: install the optional extra, then select it
+uv sync --extra bevy                      # pulls pybevy==0.3.0rc1
+.venv/bin/python -m street_fighter_ii --engine bevy
 ```
 
 ### Command line
@@ -36,6 +40,7 @@ uv run street-fighter-ii                  # console script
 | `--mode cpu\|local\|network` | starting mode (menus can change it) |
 | `--difficulty facil\|normal\|dificil` | CPU reaction time and aggression |
 | `--scale N` | window scale (logical canvas is 384×224) |
+| `--engine pygame\|bevy` | rendering backend; `bevy` needs the `bevy` extra (`pybevy==0.3.0rc1`) |
 | `--debug` | start with collision boxes visible (F1 toggles in game) |
 | `--group / --port / --interface` | multicast settings |
 | `--name` | player name in LAN lobbies |
@@ -109,7 +114,7 @@ of playing them.
 ```
 src/street_fighter_ii/
   core/        engine-independent primitives (input, FSM, commands, observer, services)
-  engine/      abstraction + pygame implementation + headless engine + game loop
+  engine/      abstraction + pygame/bevy/headless backends + game loop
   collision/   hull, broad phase, GJK, SAT, swept SAT (CCD), collision world
   controllers/ keyboard and CPU controllers (both emit InputFrames)
   game/        assets, audio, moves, fighter states, match rules, rendering, scenes
@@ -118,7 +123,8 @@ tools/         author-time asset pipeline and smoke tests (never imported at run
 tests/         unittest suite (headless, no Pygame needed for the core)
 ```
 
-`PygameEngine` is the only production module that imports `pygame`. Everything
+`PygameEngine` is the only production module that imports `pygame`, and
+`BevyEngine` the only one that imports `pybevy`. Everything
 else exchanges plain data: asset ids, integer rects, `InputFrame` masks and
 domain events. Adding another engine means implementing `Engine` — not touching
 gameplay.
@@ -504,6 +510,11 @@ otherwise every worker spawns a BLAS thread per core and the pool ends up 7x
   supplied soundtrack belongs to absent characters and modes.
 * A draw round has no announcer call, and audio volumes are session-only: no
   settings file is written, so they reset on restart.
+* The `--engine bevy` backend renders through Bevy's sprite pipeline, so it
+  needs a GPU and the `bevy` extra; it also plays no audio yet (Bevy decodes
+  wav/ogg, while the streamed music is mp3). The sprite sheet is 1549x12116,
+  which fits the 16384-texel limit of current Metal/Vulkan GPUs but would
+  need slicing on older hardware.
 * Frame data and hitboxes are authored recreation values, not extracted ROM
   data; animation-to-band mapping is curated from the sheets and may not match
   every arcade frame.

@@ -194,10 +194,33 @@ class App:
         self.set_scene(TitleScene(self))
         self._apply_pending()
         try:
+            if self.engine.hosts_loop:
+                # Retained-mode backends (Bevy/winit) own the platform event
+                # loop on the main thread; hand them a per-frame callback
+                # instead of running the shared while-loop, which would fight
+                # winit for the event loop.
+                self.engine.run_host(self._host_frame)
+                return 0
             return self.loop.run(max_ticks=max_ticks)
         finally:
             if isinstance(self.scene, FightScene):
                 self.scene.exit()
+
+    def _host_frame(self, delta: float) -> bool:
+        """One backend-driven frame: fixed-step simulation then render.
+
+        Mirrors a single iteration of :meth:`GameLoop.run`, with elapsed time
+        supplied by the backend (Bevy's ``Time`` resource) instead of the
+        engine clock.  Returning ``False`` asks the backend to exit.
+        """
+        loop = self.loop
+        if loop.stopped or not self.running:
+            return False
+        loop.advance(delta)
+        if loop.stopped or not self.running:
+            return False
+        self._render()
+        return not loop.stopped and self.running
 
 
 # -- scenes -------------------------------------------------------------------

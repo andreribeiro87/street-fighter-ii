@@ -13,7 +13,7 @@ rects and event objects never leave an engine implementation.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 Color = tuple[int, int, int]
@@ -39,6 +39,11 @@ class Engine(ABC):
 
     width: int
     height: int
+
+    #: ``False`` means :class:`GameLoop` drives the while-loop and calls
+    #: ``now``/``delay``.  Retained-mode backends whose platform layer owns the
+    #: event loop (Bevy/winit) set this to ``True`` and implement ``run_host``.
+    hosts_loop = False
 
     # -- lifecycle -----------------------------------------------------------
     @abstractmethod
@@ -146,3 +151,13 @@ class Engine(ABC):
 
     @abstractmethod
     def end_frame(self) -> None: ...
+
+    # -- hosted loop ---------------------------------------------------------
+    def run_host(self, frame: Callable[[float], bool]) -> None:
+        """Run the backend's own loop, calling ``frame(delta_seconds)`` each tick.
+
+        Only needed when ``hosts_loop`` is ``True``; ``frame`` returns ``False``
+        to request shutdown.  The default raises, since the shared
+        :class:`GameLoop` handles every loop-paced engine.
+        """
+        raise NotImplementedError("this engine is driven by GameLoop")
