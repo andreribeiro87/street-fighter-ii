@@ -33,7 +33,7 @@ from pybevy.camera import (
     ScalingMode,
 )
 from pybevy.color import Color
-from pybevy.ecs import Commands, MessageWriter, Res, ResMut
+from pybevy.ecs import Commands, MessageReader, MessageWriter, Res, ResMut
 from pybevy.image import Image, ImageSampler
 from pybevy.input import ButtonInput, KeyCode
 from pybevy.math import Rect, Vec2
@@ -41,7 +41,7 @@ from pybevy.prelude import Time
 from pybevy.render import Extent3d
 from pybevy.sprite import Sprite
 from pybevy.transform import Transform
-from pybevy.window import Window, WindowPlugin, WindowResolution
+from pybevy.window import Window, WindowFocused, WindowPlugin, WindowResolution
 
 from street_fighter_ii.engine.base import Engine, InputEvent
 from street_fighter_ii.engine.keys import (
@@ -111,6 +111,7 @@ def _update(
     commands: Commands,
     time: Res[Time],
     keys: Res[ButtonInput[KeyCode]],
+    focus: MessageReader[WindowFocused],
     exits: MessageWriter[AppExit],
 ) -> None:
     """Per-frame Bevy system: pump input, run one game frame, handle quit."""
@@ -120,6 +121,12 @@ def _update(
     engine._commands = commands
     try:
         engine.collect_input(keys)
+        # Focus loss pauses a fight, matching the pygame backend.  A network
+        # match ignores it (FightScene keys off its role, not this event).
+        for message in focus:
+            engine._events.append(
+                InputEvent("focus_gained" if message.focused else "focus_lost")
+            )
         keep_running = True
         if engine._frame is not None:
             keep_running = engine._frame(time.delta_secs())
