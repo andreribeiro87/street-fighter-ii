@@ -159,7 +159,7 @@ class LocalFightTests(AppHarness):
         characters = load_characters()
         fight = FightScene(self.app, characters["ryu"], characters["ken"])
         fight.driver = LocalDriver(
-            CpuController("normal", seed=1), CpuController("normal", seed=2)
+            CpuController("medium", seed=1), CpuController("medium", seed=2)
         )
         for _ in range(420):
             fight.tick()
@@ -485,8 +485,8 @@ class TitleSceneModeTestCase(unittest.TestCase):
 
     Regression: ``--mode model`` was overwritten with ``cpu`` the moment the
     player picked a menu entry, so anyone launching the learned AI fought the
-    scripted CPU instead. Mashing A+D+Z+X beats that CPU 20/20 on ``facil`` and
-    19/20 on ``normal``, which is exactly the symptom it caused.
+    scripted CPU instead. Mashing A+D+Z+X beats that CPU 20/20 on ``easy`` and
+    19/20 on ``medium``, which is exactly the symptom it caused.
     """
 
     def setUp(self) -> None:

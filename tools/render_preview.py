@@ -56,7 +56,7 @@ def main() -> None:
     engine.capture_frame(str(output / "select.png"))
 
     match = Match(characters["ryu"], characters["ken"])
-    driver = (CpuController("normal", seed=3), CpuController("normal", seed=4))
+    driver = (CpuController("medium", seed=3), CpuController("medium", seed=4))
     renderer = MatchRenderer(engine, assets)
     for _ in range(240):
         match.step(

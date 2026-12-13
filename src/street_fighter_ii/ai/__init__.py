@@ -11,10 +11,12 @@ data collection and the tests do not need the deep-learning stack.
 from __future__ import annotations
 
 from street_fighter_ii.ai.actions import (
+    ACTION_REPEAT,
     N_ACTIONS,
     action_name,
     is_canonical,
     legal_actions,
+    mirror_mask,
     to_action,
     to_frame,
     to_mask,
@@ -30,6 +32,7 @@ from street_fighter_ii.ai.observation import (
 )
 
 __all__ = [
+    "ACTION_REPEAT",
     "N_ACTIONS",
     "OBS_DIM",
     "STACK",
@@ -40,6 +43,7 @@ __all__ = [
     "encode_snapshot",
     "is_canonical",
     "legal_actions",
+    "mirror_mask",
     "stack",
     "to_action",
     "to_frame",

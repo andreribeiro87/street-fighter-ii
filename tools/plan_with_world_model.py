@@ -176,7 +176,7 @@ def main() -> int:
     parser.add_argument("--data", default="data/world-model")
     parser.add_argument("--rounds", type=int, default=40)
     parser.add_argument("--opponent", default="guard", choices=("guard", "cpu"))
-    parser.add_argument("--difficulty", default="dificil")
+    parser.add_argument("--difficulty", default="hard")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="models/planning-eval.json")

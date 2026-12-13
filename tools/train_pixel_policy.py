@@ -28,6 +28,7 @@ import numpy as np
 import torch
 
 from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
+from street_fighter_ii.ai.actions import ACTION_REPEAT
 from street_fighter_ii.ai.pixel_rollout import collect_parallel, make_pool, make_tasks
 from street_fighter_ii.ai.pixels import CHANNELS, FRAME_SIZE, HEIGHT, STACK, WIDTH
 from street_fighter_ii.ai.ppo import generalized_advantages, ppo_losses
@@ -37,36 +38,47 @@ from street_fighter_ii.ai.training import average, ppo_epochs
 #: agent cannot overfit to its own habits.  ``aggr`` is the strongest fixed
 #: strategy and is deliberately the largest share.
 OPPONENT_MIX = [
-    ("self", 0.3),
-    ("aggr", 0.3),
-    ("random", 0.15),
-    ("throw", 0.1),
-    ("jump", 0.1),
-    ("block", 0.05),
+    ("self", 0.2),
+    ("aggr", 0.15),
+    ("punish", 0.12),
+    ("zone", 0.1),
+    ("turtle", 0.08),
+    ("burst", 0.08),
+    ("random", 0.08),
+    ("throw", 0.05),
+    ("jump", 0.05),
+    ("minispam", 0.06),
+    ("minizone", 0.05),
+    ("block", 0.02),
 ]
 
 
-def build_stacks(frames: np.ndarray) -> np.ndarray:
-    """(T, FRAME_SIZE) uint8 -> (T, STACK, 3, H, W) uint8.
+def build_stacks(frames: np.ndarray, stride: int = 1, count: int | None = None) -> np.ndarray:
+    """(T, FRAME_SIZE) uint8 -> (N, STACK, 3, H, W) uint8 at decision stride.
 
-    Step ``t`` sees frames ``t-3 .. t``.  The first steps are left-padded with
-    zeros, matching how the environment pads the stack at the start of a round.
-
-    The output is already in convolution layout, so the trainer never has to
-    reshape a 64k-wide flat vector -- doing that per batch was costing more than
-    the forward pass.
+    Decision ``i`` starts after tick ``i*stride - 1`` (the rollout records
+    the reset frame as tick 0, then one frame per substep), so it sees the
+    per-tick frames ``start-1, start-2, ...`` ending at that tick --
+    consecutive ticks, exactly as deployed (the controller stacks the last
+    four *ticks*, acting every fourth).  Early frames are zero-padded,
+    matching the environment's stack padding.
     """
     ticks = len(frames)
+    if count is None:
+        count = ticks // stride
     padded = np.concatenate(
         [np.zeros((STACK - 1, FRAME_SIZE), dtype=np.uint8), frames], axis=0
     )
-    stacks = np.empty((ticks, STACK, FRAME_SIZE), dtype=np.uint8)
-    for offset in range(STACK):
-        stacks[:, offset] = padded[offset : offset + ticks]
+    # `frames[0]` is the reset frame (tick 0); decision i starts after
+    # i*stride substeps, so its newest frame is frames[i*stride] -- index
+    # i*stride + (STACK-1) in the zero-padded array.  Clamp to the stream
+    # end for a final decision truncated by episode end.
+    ends = np.minimum(np.arange(count) * stride + (STACK - 1), len(padded) - 1)
+    stacks = np.stack([padded[end - STACK + 1 : end + 1] for end in ends])
     # Kept as uint8: a 52k-step batch is 3.4 GB this way and 13.4 GB as float32,
     # which is what made the first training run crawl.  The conversion happens
     # per mini-batch, where it costs 16 MB.
-    return stacks.reshape(ticks, STACK, CHANNELS, HEIGHT, WIDTH)
+    return stacks.reshape(count, STACK, CHANNELS, HEIGHT, WIDTH)
 
 
 def batch_from_episodes(episodes: list) -> dict:
@@ -77,8 +89,10 @@ def batch_from_episodes(episodes: list) -> dict:
     episodes_by_kind: dict[str, int] = {}
 
     for episode in episodes:
-        observations.append(build_stacks(episode.frames))
-        states.append(episode.states)
+        observations.append(
+            build_stacks(episode.frames, stride=ACTION_REPEAT, count=len(episode.actions))
+        )
+        states.append(episode.decision_states)
         actions.extend(episode.actions)
         rewards.extend(episode.rewards)
         dones.extend(episode.dones)
@@ -176,6 +190,11 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--out", default="models/pixel-policy.pt")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--init",
+        default=None,
+        help="checkpoint to warm-start from (short tuning passes after a reward change)",
+    )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
 
@@ -191,6 +210,13 @@ def main() -> int:
     device = torch.device(args.device)
     config = PixelPolicyConfig(hidden=args.hidden)
     policy = PixelPolicyWithState(config).to(device)
+    if args.init:
+        # The checkpoint's own config wins over CLI defaults (see train_policy).
+        saved = torch.load(Path(args.init), map_location=device, weights_only=False)
+        config = PixelPolicyConfig.from_dict(saved["config"])
+        policy = PixelPolicyWithState(config).to(device)
+        policy.load_state_dict(saved["state_dict"])
+        print(f"warm-started from {args.init} (iteration {saved.get('iteration')})")
     optimiser = torch.optim.AdamW(policy.parameters(), lr=args.lr)
     print(
         f"pixel policy: {policy.inference_parameters():,} inference parameters "

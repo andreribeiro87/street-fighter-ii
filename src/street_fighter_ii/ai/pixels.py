@@ -127,13 +127,23 @@ class PixelSource:
     def __init__(self, grabber: FrameGrabber | None = None) -> None:
         self.grabber = grabber or FrameGrabber()
         self.history: list = []
+        #: Every frame grabbed since reset, one per tick.  Rollouts need the
+        #: per-tick stream to rebuild decision stacks after action repeat:
+        #: one decision now spans ACTION_REPEAT ticks, so recording one frame
+        #: per decision would make training stacks 4 ticks apart while
+        #: deployment stacks consecutive ticks.
+        self.tick_frames: list = []
 
     def reset(self, match) -> None:
-        self.history = [self.grabber.grab(match)]
+        first = self.grabber.grab(match)
+        self.history = [first]
+        self.tick_frames = [first]
 
     def advance(self, match) -> None:
-        self.history.append(self.grabber.grab(match))
+        frame = self.grabber.grab(match)
+        self.history.append(frame)
         del self.history[:-STACK]
+        self.tick_frames.append(frame)
 
     def current(self):
         return stack_frames(self.history)

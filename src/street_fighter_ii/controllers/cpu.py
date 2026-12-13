@@ -39,15 +39,15 @@ MOTIONS: dict[str, tuple[tuple[Button, ...], ...]] = {
 }
 
 DIFFICULTY = {
-    "facil": {"reaction": 12, "cadence": 14, "guard": 0.35, "special": 0.15},
-    "normal": {"reaction": 7, "cadence": 9, "guard": 0.6, "special": 0.3},
-    "dificil": {"reaction": 3, "cadence": 5, "guard": 0.85, "special": 0.5},
+    "easy": {"reaction": 12, "cadence": 14, "guard": 0.35, "special": 0.15},
+    "medium": {"reaction": 7, "cadence": 9, "guard": 0.6, "special": 0.3},
+    "hard": {"reaction": 3, "cadence": 5, "guard": 0.85, "special": 0.5},
 }
 
 
 class CpuController(Controller):
-    def __init__(self, difficulty: str = "normal", seed: int = 0) -> None:
-        settings = DIFFICULTY.get(difficulty, DIFFICULTY["normal"])
+    def __init__(self, difficulty: str = "medium", seed: int = 0) -> None:
+        settings = DIFFICULTY.get(difficulty, DIFFICULTY["medium"])
         self.reaction = int(settings["reaction"])
         self.cadence = int(settings["cadence"])
         self.guard_chance = float(settings["guard"])

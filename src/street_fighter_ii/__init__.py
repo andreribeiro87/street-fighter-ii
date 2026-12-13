@@ -33,8 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--difficulty",
-        choices=("facil", "normal", "dificil"),
-        default="normal",
+        choices=("easy", "medium", "hard"),
+        default="medium",
         help="CPU reaction speed and aggression",
     )
     parser.add_argument("--scale", type=int, default=WINDOW_SCALE, help="window scale")

@@ -92,8 +92,8 @@ MOVE_VOICES: dict[str, str] = {
     "throw_kick": "voice.throw.2",
 }
 
-MUSIC_VOLUME = 0.5
-SFX_VOLUME = 0.9
+MUSIC_VOLUME = 0.1
+SFX_VOLUME = 0.1
 
 
 class AudioDirector:

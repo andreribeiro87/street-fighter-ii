@@ -59,6 +59,34 @@ ACTIONS: tuple[tuple[str, int], ...] = (
 #: Number of discrete actions.
 N_ACTIONS = len(ACTIONS)
 
+#: Ticks each policy decision is held before sampling a new one (~15 decisions
+#: per second at 60fps).  Sampling every tick made the deployed agent flicker
+#: directions 71-87% of ticks and restart its walk animation constantly; a
+#: human holds a direction for several ticks at a time.
+ACTION_REPEAT = 4
+
+_LEFT_RIGHT = int(Button.LEFT) | int(Button.RIGHT)
+
+
+def mirror_mask(mask: int) -> int:
+    """Swap LEFT/RIGHT bits: express a facing-relative mask as an absolute one.
+
+    The observation is written from the learner's point of view (``forward``
+    always means "towards the opponent"), but ``ACTIONS`` masks are absolute
+    (RIGHT = screen-right).  Applying them unmirrored as player 1 inverts
+    every direction while leaving directionless actions (fireball) untouched
+    -- exactly the split that let spam dominate.  Mirror before sending when
+    the learner sits in seat 1.
+    """
+    if mask & _LEFT_RIGHT == _LEFT_RIGHT:
+        return mask  # both held: sanitize_mask cancels them anyway
+    mirrored = mask & ~_LEFT_RIGHT
+    if mask & int(Button.LEFT):
+        mirrored |= int(Button.RIGHT)
+    if mask & int(Button.RIGHT):
+        mirrored |= int(Button.LEFT)
+    return mirrored
+
 _NAMES = tuple(name for name, _ in ACTIONS)
 _MASKS = tuple(mask for _, mask in ACTIONS)
 

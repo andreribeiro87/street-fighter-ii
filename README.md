@@ -34,7 +34,7 @@ uv run street-fighter-ii                  # console script
 | Flag | Meaning |
 | --- | --- |
 | `--mode cpu\|local\|network` | starting mode (menus can change it) |
-| `--difficulty facil\|normal\|dificil` | CPU reaction time and aggression |
+| `--difficulty easy\|medium\|hard` | CPU reaction time and aggression |
 | `--scale N` | window scale (logical canvas is 384×224) |
 | `--debug` | start with collision boxes visible (F1 toggles in game) |
 | `--group / --port / --interface` | multicast settings |
@@ -329,21 +329,38 @@ agent learn at all.
 ### Measured results
 
 Against every strategy a human actually tries, 20 rounds each, on seeds never
-used in training:
+used in training (state policy, `--rounds 20`):
 
 | Strategy | Human wins | Damage dealt | Damage taken |
 | --- | --- | --- | --- |
-| Mash A+D+Z+X | **0/20** | 19 | 320 |
-| Mash + walk forward | **0/20** | 44 | 320 |
-| Uniform random | **0/20** | 91 | 344 |
-| Random bursts (human-like) | **0/20** | 26 | 320 |
+| Mash A+D+Z+X | **0/20** | 120 | 320 |
+| Mash + walk forward | **0/20** | 136 | 311 |
+| Uniform random | **6/20** | 273 | 327 |
+| Random bursts (human-like) | **1/20** | 134 | 331 |
 | Turtle (hold back) | **0/20** | 0 | 320 |
-| Block + punish | **0/20** | 0 | 320 |
-| Throw spam | **0/20** | 0 | 320 |
-| Jump in | **0/20** | 17 | 320 |
-| Walk back + fireball | **0/20** | 52 | 327 |
+| Block + punish | **0/20** | 2 | 320 |
+| Throw spam | **0/20** | 2 | 320 |
+| Jump in | **0/20** | 9 | 320 |
+| Walk back + fireball | **0/20** | 15 | 320 |
+| Crouch hold | **0/20** | 0 | 305 |
+| Mini spam (dump F/H) | **0/20** | 19 | 325 |
+| Mini spam walkback | **1/20** | 167 | 339 |
 
-**0 wins in 180 rounds**, reproduced with `tools/benchmark_policy.py`.
+**8 wins in 240 rounds (96.7%)**, reproduced with `tools/benchmark_policy.py`.
+The agent now walks in (median close <1s), attacks in range, throws fireballs
+only occasionally, and advances through F/H mini-fireball spam (still and
+walkback) instead of freezing — no training opponent used to throw the
+mini-fireball at all, so `minispam`/`minizone` archetypes were added to the mix.
+
+The pixel policy (20 rounds/strategy) wins **216/240 (90.0%)**: it handles both
+F/H probes (1/20 losses each) and beats every structured strategy, but still
+loses heavily to uniform random inputs (6/20 wins there) — at 96×56 it cannot
+track the fastest projectiles and chaos inputs reliably. Two further training
+continuations were tried and rejected for regressing other matchups; 90% with
+honest counters is the shipped pixel result, not a claimed guarantee.
+
+Behaviour counters (walk share, far attacks, fireball share, whiffs) are in
+`models/benchmark.json` / `models/benchmark-pixel.json`.
 
 ### What the game actually is
 
@@ -443,7 +460,7 @@ is the reason mashing A+D+Z+X worked:
 1. **The title menu overwrote `--mode model`.** Picking any menu entry set
    `config.mode` back to `cpu`, so launching with the flag and then choosing
    "1 player" silently gave you the *scripted CPU*, not the learned policy. That
-   CPU loses 20/20 to mashing on `facil` and 19/20 on `normal` — exactly the
+   CPU loses 20/20 to mashing on `easy` and 19/20 on `medium` — exactly the
    symptom. The menu now has an explicit "1 player vs AI (learned policy)" entry
    and no longer clobbers the flag.
 

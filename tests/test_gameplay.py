@@ -288,7 +288,7 @@ class DeterminismTests(MatchTestCase):
 
 class CpuTests(MatchTestCase):
     def test_cpu_only_emits_valid_masks(self) -> None:
-        cpu = CpuController("normal", seed=5)
+        cpu = CpuController("medium", seed=5)
         match = self.make_match()
         self.skip_countdown(match)
         for _ in range(300):
@@ -299,7 +299,7 @@ class CpuTests(MatchTestCase):
 
     def test_cpu_is_reproducible(self) -> None:
         def run(seed: int) -> list[int]:
-            cpu = CpuController("dificil", seed=seed)
+            cpu = CpuController("hard", seed=seed)
             match = self.make_match()
             self.skip_countdown(match)
             masks = []
@@ -313,7 +313,7 @@ class CpuTests(MatchTestCase):
 
     def test_cpu_fight_reaches_a_conclusion_or_keeps_playing(self) -> None:
         match = self.make_match()
-        cpus = (CpuController("normal", seed=1), CpuController("normal", seed=2))
+        cpus = (CpuController("medium", seed=1), CpuController("medium", seed=2))
         for _ in range(60 * 45):
             match.step(
                 cpus[0].choose_input(observe(match, 0)),

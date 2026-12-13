@@ -24,7 +24,7 @@ from multiprocessing import Pool
 
 import torch
 
-from street_fighter_ii.ai.actions import to_frame
+from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_frame
 from street_fighter_ii.ai.env import DuelEnv, scripted_opponent
 from street_fighter_ii.ai.pixel_policy import (
     PixelPolicy,
@@ -54,7 +54,10 @@ class PixelEpisode:
     won: bool
     kind: str
     #: Privileged state labels for the auxiliary head; training only.
+    #: One per tick (``frames`` rows), aligned with the per-tick frame stream.
     states: object = None
+    #: One per decision (``actions`` rows): the state the decision ended in.
+    decision_states: object = None
 
 
 def _init_worker(config_dict: dict, state_dict: dict) -> None:
@@ -75,11 +78,12 @@ def _init_worker(config_dict: dict, state_dict: dict) -> None:
     _WORKER_POLICY = policy.eval()
 
 
-def _make_opponent(kind: str, seed: int):
+def _make_opponent(kind: str, seed: int, player: int = 1):
     if kind == "self":
         policy = _WORKER_POLICY
         history: list[list[float]] = []
         grabber = None
+        held: dict = {"frame": None, "left": 0}
 
         def opponent(match):
             nonlocal grabber
@@ -91,30 +95,41 @@ def _make_opponent(kind: str, seed: int):
             if len(history) > STACK:
                 del history[0]
             if match.phase.value != "fighting":
+                held["frame"] = None
+                held["left"] = 0
                 return InputFrame(0)
-            return to_frame(policy.act(stack_frames(history), greedy=True))
+            if held["frame"] is not None and held["left"] > 0:
+                held["left"] -= 1
+                return held["frame"]
+            frame = to_frame(policy.act(stack_frames(history), greedy=True))
+            if player == 1:
+                frame = InputFrame(mirror_mask(frame.mask))
+            held["frame"] = frame
+            held["left"] = ACTION_REPEAT - 1
+            return frame
 
         return opponent
-    return scripted_opponent(kind, seed=seed)
+    return scripted_opponent(kind, seed=seed, player=player)
 
 
-def play_episode(task: tuple[str, int, int]) -> PixelEpisode:
-    """Play one episode.  ``task`` is (opponent kind, seed, opponent seed)."""
-    kind, seed, opponent_seed = task
-    opponent = _make_opponent(kind, opponent_seed)
-    env = DuelEnv(seed=seed, opponent=opponent, source=PixelSource())
+def play_episode(task: tuple[str, int, int, int]) -> PixelEpisode:
+    """Play one episode.  ``task`` is (kind, seed, opponent seed, player)."""
+    kind, seed, opponent_seed, player = task
+    opponent = _make_opponent(kind, opponent_seed, player=1 - player)
+    source = PixelSource()
+    env = DuelEnv(seed=seed, opponent=opponent, player=player, source=source)
     observation = env.observe()
 
     import numpy as np
 
     from street_fighter_ii.ai.pixels import FRAME_SIZE
 
-    frames: list = []
     actions: list[int] = []
     rewards: list[float] = []
     dones: list[bool] = []
     log_probs: list[float] = []
     states: list = []
+    tick_states: list = []
 
     done = False
     won = False
@@ -126,19 +141,21 @@ def play_episode(task: tuple[str, int, int]) -> PixelEpisode:
                 action = distribution.sample()
                 log_prob = distribution.log_prob(action)
             step = env.step(int(action))
-            # The newest frame is the tail of the stack the policy just saw.
-            frames.append(observation[-FRAME_SIZE:].copy())
             actions.append(int(action))
             rewards.append(step.reward)
             dones.append(step.done)
             log_probs.append(float(log_prob))
             states.append(step.state)
+            tick_states.extend(step.tick_states)
             observation = step.observation
             done = step.done
             won = step.won
     finally:
         env.close()
 
+    # Per-tick frames from the source (one per substep, matching tick_states);
+    # trainer slices decision stacks out of this stream at 4-tick stride.
+    frames = list(source.tick_frames)
     frame_array = np.stack(frames) if frames else np.zeros((0, FRAME_SIZE), dtype=np.uint8)
     return PixelEpisode(
         frames=frame_array,
@@ -148,7 +165,10 @@ def play_episode(task: tuple[str, int, int]) -> PixelEpisode:
         log_probs=log_probs,
         won=won,
         kind=kind,
-        states=np.stack(states) if states else np.zeros((0, 65), dtype=np.float32),
+        states=np.stack(tick_states[: len(frames)])
+        if tick_states
+        else np.zeros((0, 65), dtype=np.float32),
+        decision_states=np.stack(states) if states else np.zeros((0, 65), dtype=np.float32),
     )
 
 
@@ -178,4 +198,10 @@ def make_tasks(
         kinds.append(mix[0][0])
     kinds = kinds[:episodes]
     rng.shuffle(kinds)
-    return [(kind, seed0 + index, seed0 + index + 50_000) for index, kind in enumerate(kinds)]
+    # Alternate the seat like the state rollout, now that actions are
+    # facing-relative and mirrored on send: the pixel env used to train only
+    # as player 0, so its deployed seat-1 play inverted every direction.
+    return [
+        (kind, seed0 + index, seed0 + index + 50_000, index % 2)
+        for index, kind in enumerate(kinds)
+    ]

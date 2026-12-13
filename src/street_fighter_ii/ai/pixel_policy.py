@@ -107,11 +107,12 @@ class PixelPolicy(nn.Module):
         return self._heads(self.features(frames))
 
     @torch.no_grad()
-    def act(self, observation, *, greedy: bool = False) -> int:
+    def act(self, observation, *, greedy: bool = False, temperature: float = 1.0) -> int:
         """Single-observation action selection, for inference in the game.
 
         ``observation`` is the uint8 frame stack from
         :func:`street_fighter_ii.ai.pixels.stack_frames`.
+        ``temperature`` > 1 flattens sampling (difficulty handicap).
         """
         from street_fighter_ii.ai.pixels import to_tensor
 
@@ -119,6 +120,8 @@ class PixelPolicy(nn.Module):
         logits, _ = self.forward(to_tensor(observation).to(device))
         if greedy:
             return int(logits.argmax(dim=-1))
+        if temperature != 1.0:
+            logits = logits / temperature
         return int(torch.distributions.Categorical(logits=logits).sample())
 
     def parameters_count(self) -> int:

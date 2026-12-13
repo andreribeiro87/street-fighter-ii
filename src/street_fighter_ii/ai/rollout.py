@@ -17,7 +17,7 @@ from multiprocessing import Pool
 
 import torch
 
-from street_fighter_ii.ai.actions import to_frame
+from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_frame
 from street_fighter_ii.ai.env import DuelEnv, scripted_opponent
 from street_fighter_ii.ai.observation import STACK, encode, stack
 from street_fighter_ii.ai.policy import Policy, PolicyConfig
@@ -60,15 +60,29 @@ def _make_opponent(kind: str, seed: int, player: int = 1):
     if kind == "self":
         policy = _WORKER_POLICY
         history: list[list[float]] = []
+        held: dict = {"frame": None, "left": 0}
 
         def opponent(match):
-            history.append(encode(match))
+            # Same semantics as the learner: encode from this seat (the old
+            # code always encoded player 0's view), mirror the mask back to
+            # absolute bits, and hold each decision ACTION_REPEAT ticks.
+            history.append(encode(match, player=player))
             if len(history) > STACK:
                 del history[0]
             if match.phase.value != "fighting":
+                held["frame"] = None
+                held["left"] = 0
                 return InputFrame(0)
+            if held["frame"] is not None and held["left"] > 0:
+                held["left"] -= 1
+                return held["frame"]
             action = policy.act(stack(history), greedy=True)
-            return to_frame(action)
+            frame = to_frame(action)
+            if player == 1:
+                frame = InputFrame(mirror_mask(frame.mask))
+            held["frame"] = frame
+            held["left"] = ACTION_REPEAT - 1
+            return frame
 
         return opponent
     return scripted_opponent(kind, seed=seed, player=player)

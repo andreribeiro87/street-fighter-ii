@@ -79,8 +79,8 @@ def play_match(seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     characters = load_characters()
     match = Match(characters["ryu"], characters["ken"])
-    first = CpuController("dificil", seed=seed)
-    second = CpuController("dificil", seed=seed + 100_000)
+    first = CpuController("hard", seed=seed)
+    second = CpuController("hard", seed=seed + 100_000)
     rng = random.Random(seed)
 
     history: list[list[float]] = [encode(match)]

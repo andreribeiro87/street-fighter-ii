@@ -11,11 +11,13 @@ from __future__ import annotations
 import unittest
 
 from street_fighter_ii.ai.actions import (
+    ACTION_REPEAT,
     ACTIONS,
     N_ACTIONS,
     action_name,
     is_canonical,
     legal_actions,
+    mirror_mask,
     to_action,
     to_mask,
 )
@@ -78,8 +80,8 @@ class ObservationTestCase(unittest.TestCase):
     def test_values_stay_bounded(self) -> None:
         """A long random match must not produce runaway features."""
         match = self.make_match()
-        cpu = CpuController("dificil", seed=3)
-        other = CpuController("dificil", seed=4)
+        cpu = CpuController("hard", seed=3)
+        other = CpuController("hard", seed=4)
         worst = 0.0
         for _ in range(1200):
             match.step(cpu.choose_input(observe(match, 0)), other.choose_input(observe(match, 1)))
@@ -148,8 +150,8 @@ class ActionTestCase(unittest.TestCase):
         """Every CPU mask must map to a valid action, even if not exactly."""
         characters = load_characters()
         match = Match(characters["ryu"], characters["ken"])
-        cpu = CpuController("dificil", seed=7)
-        other = CpuController("dificil", seed=8)
+        cpu = CpuController("hard", seed=7)
+        other = CpuController("hard", seed=8)
         for _ in range(1500):
             first = cpu.choose_input(observe(match, 0))
             second = other.choose_input(observe(match, 1))
@@ -282,7 +284,7 @@ class PlannerTestCase(unittest.TestCase):
         probe.fit(torch.randn(256, STACK, OBS_DIM), steps=20)
         planner = Planner(model, probe, PlanConfig(), seed=0)
         match = Match(self.characters["ryu"], self.characters["ken"])
-        cpu = CpuController("normal", seed=1)
+        cpu = CpuController("medium", seed=1)
         for _ in range(4000):
             if match.phase is Phase.MATCH_OVER:
                 break
@@ -335,19 +337,82 @@ class PerspectiveTestCase(unittest.TestCase):
         self.assertEqual(len(encode(match, player=1)), OBS_DIM)
 
 
+class MirrorMaskTestCase(unittest.TestCase):
+    """Facing-relative actions must mirror to absolute masks for seat 1.
+
+    Regression: the observation was mirrored for player 1 but actions were
+    sent unmirrored, so "forward" walked backward for the deployed agent
+    while directionless spam (fireball) worked in both seats and took over.
+    """
+
+    def test_forward_becomes_left(self) -> None:
+        self.assertEqual(mirror_mask(int(Button.RIGHT)), int(Button.LEFT))
+
+    def test_back_becomes_right(self) -> None:
+        self.assertEqual(mirror_mask(int(Button.LEFT)), int(Button.RIGHT))
+
+    def test_attacks_and_crouch_pass_through(self) -> None:
+        mask = int(Button.DOWN | Button.RIGHT | Button.HP)
+        self.assertEqual(mirror_mask(mask), int(Button.DOWN | Button.LEFT | Button.HP))
+
+    def test_mirror_is_an_involution(self) -> None:
+        for _, mask in ACTIONS:
+            self.assertEqual(mirror_mask(mirror_mask(mask)), mask)
+
+
+class EnvSemanticsTestCase(unittest.TestCase):
+    """DuelEnv must hold decisions and mirror them per seat, as deployed."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.characters = load_characters()
+
+    def _fighting_env(self, player: int):
+        from street_fighter_ii.ai.env import DuelEnv
+
+        env = DuelEnv(seed=3, opponent=lambda match: InputFrame(0), player=player)
+        match = env.match
+        assert match is not None
+        # Skip the countdown so inputs are accepted.
+        for _ in range(400):
+            if match.phase is Phase.FIGHTING:
+                break
+            match.step(InputFrame(0), InputFrame(0))
+            env.source.advance(match)
+        self.assertIs(match.phase, Phase.FIGHTING)
+        return env, match
+
+    def test_forward_action_approaches_from_seat_one(self) -> None:
+        # ACTIONS[1] is "forward" (facing-relative).  From seat 1 it must move
+        # the learner towards player 0, not away.
+        env, match = self._fighting_env(player=1)
+        me, them = match.fighters[1], match.fighters[0]
+        before = abs(them.motion.x - me.motion.x)
+        for _ in range(10):
+            env.step(1)
+        after = abs(them.motion.x - me.motion.x)
+        self.assertLess(after, before)
+
+    def test_one_step_holds_the_action_for_action_repeat_ticks(self) -> None:
+        from street_fighter_ii.game.rules import WALK_FORWARD_SPEED
+
+        env, match = self._fighting_env(player=0)
+        me = match.fighters[0]
+        before = me.motion.x
+        env.step(1)  # "forward"
+        moved_px = (me.motion.x - before) / 256.0
+        self.assertAlmostEqual(moved_px, WALK_FORWARD_SPEED * ACTION_REPEAT, places=1)
+
+
 class RewardBalanceTestCase(unittest.TestCase):
     """The reward's terms must not make a degenerate policy optimal.
 
-    Regression: the per-tick term used to be a *penalty*, so the agent was
-    rewarded for ending episodes quickly.  It is now a duration reward, and the
-    invariant that keeps it safe is that stalling to a draw can never pay.
+    Regression history: a per-tick penalty taught rushing; a positive term
+    then paid for stalling while the approach term was ~0 by a double
+    normalisation, so the agent won 180/180 by spamming fireballs from range
+    and never walking.  Now duration is zero, approach is per-pixel, and
+    far/whiffed attacks are charged.
     """
-
-    def test_duration_reward_cannot_outweigh_the_win_bonus(self) -> None:
-        from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
-
-        if DURATION_REWARD > 0:
-            self.assertLess(MAX_TICKS * DURATION_REWARD, WIN_BONUS)
 
     def test_stalling_to_a_draw_is_net_negative(self) -> None:
         from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
@@ -356,8 +421,38 @@ class RewardBalanceTestCase(unittest.TestCase):
         stalled = MAX_TICKS * DURATION_REWARD - WIN_BONUS
         self.assertLess(stalled, 0)
 
+    def test_duration_reward_cannot_outweigh_the_win_bonus(self) -> None:
+        from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
+
+        if DURATION_REWARD > 0:
+            self.assertLess(MAX_TICKS * DURATION_REWARD, WIN_BONUS)
+
     def test_winning_is_worth_more_than_the_longest_fight(self) -> None:
         from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
 
         # A win at the tick cap must still beat a full-length episode.
         self.assertGreater(WIN_BONUS, MAX_TICKS * DURATION_REWARD - WIN_BONUS)
+
+    def test_approach_pays_less_than_one_heavy_hit_but_more_than_nothing(self) -> None:
+        from street_fighter_ii.ai.env import (
+            APPROACH_REWARD,
+            DAMAGE_SCALE,
+        )
+
+        start_distance_px = 168.0  # STAGE_RIGHT - 90 - (STAGE_LEFT + 90)
+        total_approach = APPROACH_REWARD * start_distance_px / 384.0
+        one_heavy_hit = DAMAGE_SCALE * 16 / 160.0
+        self.assertGreater(total_approach, 0.05)
+        self.assertLess(total_approach, one_heavy_hit)
+
+    def test_attack_penalties_are_positive_but_below_the_win_bonus(self) -> None:
+        from street_fighter_ii.ai.env import (
+            FAR_ATTACK_PENALTY,
+            WHIFF_PENALTY,
+            WIN_BONUS,
+        )
+
+        self.assertGreater(FAR_ATTACK_PENALTY, 0)
+        self.assertGreater(WHIFF_PENALTY, 0)
+        self.assertLess(FAR_ATTACK_PENALTY, WIN_BONUS)
+        self.assertLess(WHIFF_PENALTY, WIN_BONUS)

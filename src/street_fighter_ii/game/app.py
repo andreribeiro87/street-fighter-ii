@@ -45,7 +45,7 @@ class AppConfig:
     mode: str = "cpu"  # cpu | local | network | model | pixels
     checkpoint: str = "models/policy.pt"
     pixel_checkpoint: str = "models/pixel-policy.pt"
-    difficulty: str = "normal"
+    difficulty: str = "medium"
     scale: int = 3
     debug: bool = False
     group: str = DEFAULT_MULTICAST_GROUP
@@ -313,11 +313,11 @@ class TitleScene(MenuScene):
 
 
 class SettingsScene(MenuScene):
-    """Audio volumes, adjusted live; intentionally session-only."""
+    """Audio volumes and AI difficulty, adjusted live; session-only."""
 
     def __init__(self, app: App) -> None:
         super().__init__(app)
-        self.options = ["Music volume", "Sound effects", "Back"]
+        self.options = ["Music volume", "Sound effects", "AI difficulty", "Back"]
 
     def enter(self) -> None:
         self.app.assets.audio.music("music.title")
@@ -344,9 +344,14 @@ class SettingsScene(MenuScene):
             audio.set_music_volume(audio.music_volume + delta)
         elif self.index == 1:
             audio.set_sfx_volume(audio.sfx_volume + delta)
+        elif self.index == 2:
+            from street_fighter_ii.ai.difficulty import cycle
+
+            step = 1 if delta > 0 else -1
+            self.app.config.difficulty = cycle(self.app.config.difficulty, step)
 
     def activate(self, index: int) -> None:
-        if index == 2:
+        if index == 3:
             self.app.set_scene(TitleScene(self.app))
 
     def render(self) -> None:
@@ -355,6 +360,7 @@ class SettingsScene(MenuScene):
         values = (
             f"{round(audio.music_volume * 100)}%",
             f"{round(audio.sfx_volume * 100)}%",
+            self.app.config.difficulty,
             "",
         )
         engine.begin_frame()
@@ -512,14 +518,20 @@ class FightScene(Scene):
             from street_fighter_ii.ai.controller import PolicyController
 
             second: Controller = PolicyController(
-                self.match, player=1, checkpoint=config.checkpoint
+                self.match,
+                player=1,
+                checkpoint=config.checkpoint,
+                difficulty=config.difficulty,
             )
         elif config.mode == "pixels":
             # The pixel policy: same game, but it only sees rendered frames.
             from street_fighter_ii.ai.pixel_controller import PixelPolicyController
 
             second: Controller = PixelPolicyController(
-                self.match, player=1, checkpoint=config.pixel_checkpoint
+                self.match,
+                player=1,
+                checkpoint=config.pixel_checkpoint,
+                difficulty=config.difficulty,
             )
         elif config.mode == "cpu":
             second: Controller = CpuController(

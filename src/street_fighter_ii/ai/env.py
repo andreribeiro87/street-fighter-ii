@@ -15,9 +15,9 @@ import random
 from dataclasses import dataclass
 from typing import Protocol
 
-from street_fighter_ii.ai.actions import to_frame
+from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_frame, to_mask
 from street_fighter_ii.ai.observation import STACK, encode, stack
-from street_fighter_ii.core.input import InputFrame, sanitize_mask
+from street_fighter_ii.core.input import Button, InputFrame, sanitize_mask
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
 
@@ -33,30 +33,49 @@ LEGAL_MASKS: tuple[int, ...] = tuple(
 #: and then being cut off before the match resolved.
 MAX_TICKS = 20_000
 
-#: Reward per tick of fight.  Positive on purpose: a *penalty* per tick taught
-#: the agent to end episodes as fast as possible rather than to play them out.
-#:
-#: It is bounded by construction -- the most a full-length episode can earn is
-#: ``MAX_TICKS * DURATION_REWARD`` (3.0 at the default), which is deliberately
-#: below ``WIN_BONUS``.  A draw costs ``-WIN_BONUS`` and a full stall earns at
-#: most the duration term, so stalling to a draw is always net negative and the
-#: agent still has to win.  ``_check_time_budget`` enforces that invariant.
-#:
-#: Set it negative to get a rushing agent back; the trade is documented, not
-#: hidden in a constant name.
-DURATION_REWARD = 0.00015
+#: Reward per tick of fight.  Zero, deliberately: a positive term paid the
+#: agent to stand still and stall (measured: it won 180/180 by firing
+#: fireballs from range while walking 0.1% of ticks), while a negative term
+#: taught it to end episodes as fast as possible rather than play them out.
+#: With zero, stalling to a draw nets exactly ``-WIN_BONUS``.
+DURATION_REWARD = 0.0
 
-#: Multiplier on the damage term, so one clean hit outweighs the time penalty.
+#: Multiplier on the damage term, so one clean hit outweighs any shaping term.
 DAMAGE_SCALE = 10.0
 
 #: Terminal reward.  Large enough that winning is always worth more than any
 #: amount of trading, which is what makes the agent play to finish.
 WIN_BONUS = 5.0
 
-#: Reward for closing the distance, scaled by the stage width.  Small on
-#: purpose: enough that stepping in beats standing still, not enough to beat
-#: actually landing a hit.
-APPROACH_REWARD = 0.2
+#: Reward for closing the distance, per pixel closed / stage width.  The old
+#: term divided an already-normalised distance by 384 again, so closing the
+#: full start distance paid 0.00034 -- three orders of magnitude below one
+#: hit -- and the agent simply never walked.  At 0.5, walking in from the
+#: start distance pays ~0.22 total: real, but still less than one heavy hit
+#: (1.0), so approach is a means to hit, not the goal.
+APPROACH_REWARD = 0.5
+
+#: Centre-to-centre distance (px) inside which a grounded attack can connect:
+#: longest hitbox reach (66px) plus both pushboxes (~20px each side).
+ATTACK_RANGE_PX = 90
+
+#: Jumps are how a player crosses space to attack; they are not "attacking
+#: from afar", so the far-attack penalty exempts airborne moves.
+JUMP_ACTIONS = frozenset({9, 10, 11, 12})
+
+#: Cost of *starting* a grounded attack beyond ATTACK_RANGE_PX.  A landed mini
+#: fireball still nets positive (0.375 - 0.30), but spamming from range while
+#: retreating no longer beats walking in and hitting for 1.0.  Probe pass 1
+#: kept far attacks at 54-99% with 0.30 (now 0.80: a far fireball that lands
+#: nets -0.425, so firing from range never pays; only walk-in hits do).
+FAR_ATTACK_PENALTY = 0.80
+
+#: Cost of a finished move that dealt zero damage, at any range.  This is
+#: what teaches "don't throw fireballs at a croucher": the mini fireball at
+#: height 72 passes over a crouching opponent (hurtbox top ~64) forever, and
+#: without a whiff cost that loop is free.  Probe pass 1 left whiffs at 94%
+#: vs crouch with 0.10; 0.30 makes each wasted fireball cost real reward.
+WHIFF_PENALTY = 0.30
 
 #: Reward for landing a hit on the tick after a block.  Small: it makes the
 #: counter-hit discoverable without making "block then swing" the whole plan.
@@ -106,6 +125,10 @@ class Step:
     done: bool
     won: bool
     state: object = None
+    #: Privileged state after *each* substep tick in this decision, oldest
+    #: first.  The pixel rollout needs it per tick: with action repeat, the
+    #: decision state alone cannot label the intermediate frames' stacks.
+    tick_states: tuple = ()
 
 
 class ObservationSource(Protocol):
@@ -179,8 +202,10 @@ class DuelEnv:
         self.match: Match | None = None
         self.ticks = 0
         self._previous_health = (0, 0)
-        self._previous_distance = 0.0
+        self._previous_distance_px = 0.0
         self._blocked_last_tick = False
+        self._move_active = False
+        self._move_dealt = 0
         self.reset()
 
     # -- lifecycle -----------------------------------------------------------
@@ -195,10 +220,12 @@ class DuelEnv:
             self.match.fighters[self.player].health.current,
             self.match.fighters[1 - self.player].health.current,
         )
-        self._previous_distance = (
-            abs(self.match.fighters[1].motion.x - self.match.fighters[0].motion.x) / 256.0
-        )
+        self._previous_distance_px = abs(
+            self.match.fighters[1].motion.x - self.match.fighters[0].motion.x
+        ) / 256.0
         self._blocked_last_tick = False
+        self._move_active = False
+        self._move_dealt = 0
         return self.source.current()
 
     def observe(self):
@@ -207,29 +234,50 @@ class DuelEnv:
 
     # -- stepping ------------------------------------------------------------
     def step(self, action: int) -> Step:
-        """Apply a coarse action for player 0 and advance one tick."""
+        """Apply a coarse action for ``ACTION_REPEAT`` ticks, reward summed.
+
+        One policy decision spans several simulation ticks, like a human
+        holding a direction: sampling every tick flickered the deployed
+        agent's direction 71-87% of ticks and kept restarting its walk
+        animation.  The opponent still gets a fresh input every tick.
+        """
         match = self.match
         assert match is not None
 
-        if match.phase is Phase.FIGHTING:
-            learner_input = to_frame(action)
-        else:
-            # Outside the fighting phase the simulation ignores input, and
-            # pressing attack during the victory pose raises an illegal
-            # transition, so send neutral.
-            learner_input = InputFrame(0)
+        total_reward = 0.0
+        done = won = False
+        tick_states: list = []
+        last_state = encode(match)
+        for _ in range(ACTION_REPEAT):
+            if match.phase is Phase.FIGHTING:
+                mask = to_mask(action)
+                if self.player == 1:
+                    # Actions are facing-relative; masks are absolute.
+                    mask = mirror_mask(mask)
+                learner_input = InputFrame(mask)
+            else:
+                # Outside the fighting phase the simulation ignores input, and
+                # pressing attack during the victory pose raises an illegal
+                # transition, so send neutral.
+                learner_input = InputFrame(0)
 
-        opponent_input = self._opponent_input()
-        if self.player == 0:
-            match.step(learner_input, opponent_input)
-        else:
-            match.step(opponent_input, learner_input)
-        self.ticks += 1
+            opponent_input = self._opponent_input()
+            if self.player == 0:
+                match.step(learner_input, opponent_input)
+            else:
+                match.step(opponent_input, learner_input)
+            self.ticks += 1
 
-        self.source.advance(match)
-        observation = self.source.current()
-        reward, done, won = self._reward()
-        return Step(observation, reward, done, won, encode(match))
+            self.source.advance(match)
+            last_state = encode(match)
+            tick_states.append(last_state)
+            reward, done, won = self._reward(action)
+            total_reward += reward
+            if done:
+                break
+        return Step(
+            self.source.current(), total_reward, done, won, last_state, tuple(tick_states)
+        )
 
     def close(self) -> None:
         """Release the observation source, if it holds a resource.
@@ -246,29 +294,27 @@ class DuelEnv:
             return InputFrame(self.random.choice(LEGAL_MASKS))
         return self.opponent(self.match)
 
-    def _reward(self) -> tuple[float, bool, bool]:
-        """Per-tick reward: damage exchange, guard credit, spacing, and time.
+    def _reward(self, action: int) -> tuple[float, bool, bool]:
+        """Per-tick reward: damage exchange, spacing, and attack discipline.
 
         Each term exists because the agent misbehaved without it, measured
-        against the scripted opponents:
+        against the scripted opponents and the behaviour probe:
 
-        * **Damage** is scaled 10x.  A heavy does 16 of 160 health (0.1 raw)
-          while the time penalty over a typical episode is 0.85, so unscaled
-          the only learnable signal was "end the episode sooner" -- which is
-          exactly the stalling that was observed.
-        * **Time penalty** makes stalling strictly worse than engaging.  With
-          no cost per tick the agent picked a retreating heavy kick 41% of the
-          time, lost 0-106, and still earned a positive reward for not being hit.
-        * **Block credit** keeps guard discoverable without making it
-          dominant.  At zero the agent blocked 27% of ticks against a
-          98%-attack opponent and lost 0-146.
-        * **Punish credit** pays for converting a block into damage.  Guarding
-          alone was not enough: the agent blocked 44% of ticks and still lost
-          20/20 to a patient opponent.
-        * **Approach** pays for closing the gap.  The trained agent walked on
-          0.5% of ticks (18 of 4000) and swung from wherever it stood.  Kept
-          small on purpose -- at 0.5 it outweighed damage and cost 60 points of
-          win rate.
+        * **Damage** is scaled 10x so one clean hit (1.0 for a heavy) outweighs
+          every shaping term below.
+        * **Duration is zero.**  Positive paid for stalling (the deployed agent
+          won 180/180 camping at range); negative taught rushing for the
+          fastest ending.  Zero makes a stall-to-draw worth exactly -WIN_BONUS.
+        * **Approach** pays per pixel closed.  The previous form divided an
+          already-normalised distance by 384 again (full approach ≈ 0.0003),
+          so the agent learned to swing from wherever it stood.
+        * **Far-attack penalty** charges for *starting* a grounded attack
+          beyond striking range -- attacks are for when you are near.
+        * **Whiff penalty** charges for a finished move that dealt nothing,
+          e.g. fireballs over a crouching opponent's head, at any range.
+        * **Punish credit** pays for converting a block into damage; guarding
+          alone lost 20/20 to a patient opponent.  Block itself stays 0.0:
+          avoiding a hit is already worth 0.8 in the damage term.
         * **Terminal bonus** makes winning worth more than any amount of
           trading.
         """
@@ -286,15 +332,36 @@ class DuelEnv:
         punished = PUNISH_REWARD if self._blocked_last_tick and dealt > 0 else 0.0
         self._blocked_last_tick = bool(me.last_blocked)
 
-        distance = abs(them.motion.x - me.motion.x) / 256.0
-        closing = APPROACH_REWARD * (self._previous_distance - distance) / 384.0
-        self._previous_distance = distance
+        distance_px = abs(them.motion.x - me.motion.x) / 256.0
+        closing = APPROACH_REWARD * (self._previous_distance_px - distance_px) / 384.0
+        self._previous_distance_px = distance_px
+
+        # Attack discipline, detected from the fighter's real state machine so
+        # it charges the move that actually started, not the button held.
+        shaping = 0.0
+        attacking = me.fsm.is_in("attack")
+        if attacking and not self._move_active:
+            self._move_active = True
+            self._move_dealt = dealt
+            if (
+                not me.airborne
+                and action not in JUMP_ACTIONS
+                and distance_px > ATTACK_RANGE_PX
+            ):
+                shaping -= FAR_ATTACK_PENALTY
+        elif attacking:
+            self._move_dealt += dealt
+        elif self._move_active:
+            self._move_active = False
+            if self._move_dealt == 0 and not me.airborne:
+                shaping -= WHIFF_PENALTY
 
         reward = (
             DAMAGE_SCALE * (dealt - 0.8 * taken) / 160.0
             + guarded
             + punished
             + closing
+            + shaping
             + DURATION_REWARD
         )
 
@@ -430,6 +497,24 @@ def scripted_opponent(kind: str = "aggr", seed: int = 0, player: int = 1):
                 state["cool"] = 3
                 return InputFrame(forward | 64)
             return InputFrame(forward)
+
+        if kind == "minispam":
+            # Dump the F/H mini-fireball whenever actionable (press/release
+            # alternation so edges register as fast as the move allows).
+            # No training opponent did this before, so the policy never
+            # learned to jump/block/duck through it and just ate it or froze.
+            state["cool"] = state.get("cool", 0) + 1
+            return InputFrame(1024) if state["cool"] % 2 == 0 else InputFrame(0)
+
+        if kind == "minizone":
+            # Walk back to space, then dump F/H (zoning version of the above).
+            # Fire from range; retreat only when the opponent gets close.
+            state["cool"] = state.get("cool", 0) + 1
+            if distance <= 110:
+                return InputFrame(back)
+            if state["cool"] % 8 < 2:
+                return InputFrame(back)
+            return InputFrame(1024) if state["cool"] % 2 == 0 else InputFrame(0)
 
         # "aggr": close the distance, then poke with a random normal.
         if state["cool"] > 0:

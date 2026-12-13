@@ -78,12 +78,20 @@ class Policy(nn.Module):
         return self.actor(features), self.critic(features).squeeze(-1)
 
     @torch.no_grad()
-    def act(self, observation: list[float], *, greedy: bool = False) -> int:
-        """Single-observation action selection, for inference in the game."""
+    def act(
+        self, observation: list[float], *, greedy: bool = False, temperature: float = 1.0
+    ) -> int:
+        """Single-observation action selection, for inference in the game.
+
+        ``temperature`` > 1 flattens the distribution (difficulty handicap);
+        1.0 is exactly the trained sampling.
+        """
         tensor = torch.tensor(observation, dtype=torch.float32).unsqueeze(0)
         logits, _ = self.forward(tensor)
         if greedy:
             return int(logits.argmax(dim=-1))
+        if temperature != 1.0:
+            logits = logits / temperature
         return int(torch.distributions.Categorical(logits=logits).sample())
 
     def parameters_count(self) -> int:

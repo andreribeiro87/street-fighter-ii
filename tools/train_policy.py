@@ -45,16 +45,18 @@ from street_fighter_ii.ai.training import average, ppo_epochs, save_checkpoint
 #: all things a human finds immediately.  The mix now covers the archetypes a
 #: player actually uses, with self-play still the largest single share.
 OPPONENT_MIX = [
-    ("self", 0.25),
-    ("aggr", 0.15),
-    ("zone", 0.15),
-    ("punish", 0.12),
-    ("turtle", 0.10),
-    ("jumper", 0.12),
-    ("burst", 0.1),
-    ("random", 0.08),
-    ("throw", 0.05),
-    ("jump", 0.05),
+    ("self", 0.22),
+    ("aggr", 0.13),
+    ("zone", 0.13),
+    ("punish", 0.10),
+    ("turtle", 0.08),
+    ("jumper", 0.10),
+    ("burst", 0.08),
+    ("random", 0.06),
+    ("throw", 0.04),
+    ("jump", 0.04),
+    ("minispam", 0.08),
+    ("minizone", 0.08),
     ("block", 0.02),
 ]
 
@@ -166,6 +168,11 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--out", default="models/policy.pt")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--init",
+        default=None,
+        help="checkpoint to warm-start from (short tuning passes after a reward change)",
+    )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
 
@@ -182,6 +189,14 @@ def main() -> int:
 
     config = PolicyConfig(hidden=args.hidden, layers=args.layers)
     policy = Policy(config).to(device)
+    if args.init:
+        # The checkpoint's own config wins: the shipped policy is 3x384 while
+        # the CLI defaults are 2x256, and loading one into the other fails.
+        saved = torch.load(Path(args.init), map_location=device, weights_only=False)
+        config = PolicyConfig.from_dict(saved["config"])
+        policy = Policy(config).to(device)
+        policy.load_state_dict(saved["state_dict"])
+        print(f"warm-started from {args.init} (iteration {saved.get('iteration')})")
     optimiser = torch.optim.AdamW(policy.parameters(), lr=args.lr)
     print(f"policy: {policy.parameters_count():,} parameters, device {device}")
 

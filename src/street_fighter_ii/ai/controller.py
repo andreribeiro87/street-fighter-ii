@@ -15,7 +15,10 @@ from pathlib import Path
 
 import torch
 
-from street_fighter_ii.ai.actions import to_frame
+import random
+
+from street_fighter_ii.ai.actions import mirror_mask, to_frame
+from street_fighter_ii.ai.difficulty import get as difficulty_level
 from street_fighter_ii.ai.observation import STACK, encode, stack
 from street_fighter_ii.ai.policy import Policy, PolicyConfig
 from street_fighter_ii.controllers.base import Observation
@@ -43,7 +46,10 @@ class PolicyController:
         *,
         greedy: bool = False,
         seed: int | None = None,
+        difficulty: str = "medium",
     ) -> None:
+        self.level = difficulty_level(difficulty)
+        self._rng = random.Random(seed)
         path = Path(checkpoint)
         if not path.exists():
             raise FileNotFoundError(
@@ -59,6 +65,8 @@ class PolicyController:
         if seed is not None:
             torch.manual_seed(seed)
         self.history: list[list[float]] = []
+        self._held: InputFrame | None = None
+        self._hold_left = 0
 
     def choose_input(self, observation: Observation) -> InputFrame:
         """Next input frame.  ``observation`` is unused; see the class docstring."""
@@ -67,6 +75,8 @@ class PolicyController:
             # Outside the fighting phase the simulation ignores input, and an
             # attack during the victory pose raises an illegal transition.
             self.history.clear()
+            self._held = None
+            self._hold_left = 0
             return InputFrame(0)
 
         # Pass the player index: the policy was trained with the learner at
@@ -74,8 +84,26 @@ class PolicyController:
         self.history.append(encode(match, player=self.player))
         if len(self.history) > STACK:
             del self.history[0]
-        action = self.policy.act(stack(self.history), greedy=self.greedy)
-        return to_frame(action)
+        # Hold each decision for the level's cadence (trained ACTION_REPEAT
+        # on hard, longer on easy); resampling every tick is what made the
+        # deployed agent flicker and restart its walk animation.
+        if self._held is not None and self._hold_left > 0:
+            self._hold_left -= 1
+            return self._held
+        if self.level.pause and self._rng.random() < self.level.pause:
+            frame = InputFrame(0)  # hesitation: a beat of doing nothing
+        else:
+            action = self.policy.act(
+                stack(self.history), greedy=self.greedy, temperature=self.level.temperature
+            )
+            frame = to_frame(action)
+            if self.player == 1:
+                frame = InputFrame(mirror_mask(frame.mask))
+        self._held = frame
+        self._hold_left = self.level.repeat - 1
+        return frame
 
     def reset(self) -> None:
         self.history.clear()
+        self._held = None
+        self._hold_left = 0
