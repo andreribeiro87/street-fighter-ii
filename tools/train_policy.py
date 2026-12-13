@@ -33,8 +33,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import torch
 
-from street_fighter_ii.ai.policy import Policy, PolicyConfig, ppo_losses
+from street_fighter_ii.ai.policy import Policy, PolicyConfig
+from street_fighter_ii.ai.ppo import generalized_advantages, ppo_losses
 from street_fighter_ii.ai.rollout import make_pool
+from street_fighter_ii.ai.training import average, ppo_epochs, save_checkpoint
 
 #: Fraction of episodes against each opponent kind.  Mostly self-play, with
 #: scripted baselines kept in so the agent does not learn only its own habits.
@@ -112,18 +114,39 @@ def collect(
     }
 
 
-def discounted_returns(
-    rewards: torch.Tensor, dones: torch.Tensor, gamma: float = 0.99
-) -> torch.Tensor:
-    """Monte-Carlo discounted return per step, resetting at episode ends."""
-    returns = torch.zeros_like(rewards)
-    running = 0.0
-    for index in range(len(rewards) - 1, -1, -1):
-        if dones[index]:
-            running = 0.0
-        running = float(rewards[index]) + gamma * running
-        returns[index] = running
-    return returns
+def make_update(
+    policy,
+    optimiser,
+    observations,
+    actions,
+    old_log_probs,
+    advantages,
+    returns,
+):
+    """Bind one iteration's tensors into a minibatch update.
+
+    A factory rather than a closure defined inside the loop: capturing the loop
+    variables directly is the classic late-binding bug, and binding them here
+    makes the lifetime explicit.
+    """
+
+    def update(index):
+        logits, values = policy(observations[index])
+        loss, parts = ppo_losses(
+            logits,
+            values,
+            actions[index],
+            old_log_probs[index],
+            advantages[index],
+            returns[index],
+        )
+        optimiser.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
+        optimiser.step()
+        return parts
+
+    return update
 
 
 def main() -> int:
@@ -135,7 +158,11 @@ def main() -> int:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--hidden", type=int, default=256)
     parser.add_argument("--layers", type=int, default=2)
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument(
+        "--device",
+        default="cuda" if torch.cuda.is_available() else "cpu",
+        help="torch device; defaults to the GPU when one is available",
+    )
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--out", default="models/policy.pt")
     parser.add_argument("--seed", type=int, default=0)
@@ -146,6 +173,9 @@ def main() -> int:
         args.iterations = 2
         args.episodes = 2
         args.epochs = 1
+        # Never write a smoke run over the real checkpoint: it silently
+        # replaced a 400-iteration model with a 2-iteration one.
+        args.out = "/tmp/smoke-policy.pt"
 
     torch.manual_seed(args.seed)
     device = torch.device(args.device)
@@ -185,7 +215,8 @@ def main() -> int:
         observations = batch["observations"]
         actions = batch["actions"]
         old_log_probs = batch["old_log_probs"]
-        returns = discounted_returns(batch["rewards"].to(device), batch["dones"].to(device))
+        episode_rewards = batch["rewards"].to(device)
+        episode_dones = batch["dones"].to(device)
 
         if len(observations) < 8:
             continue
@@ -194,28 +225,26 @@ def main() -> int:
         # absolute reward scale, which changes as the opponent improves.
         with torch.no_grad():
             _, values = policy(observations)
-        advantages = returns - values
+        advantages, returns = generalized_advantages(
+            episode_rewards, values, episode_dones
+        )
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
 
-        epoch_losses = []
-        for _ in range(args.epochs):
-            permutation = torch.randperm(len(observations), device=device)
-            for start in range(0, len(observations) - args.batch + 1, args.batch):
-                index = permutation[start : start + args.batch]
-                logits, values = policy(observations[index])
-                loss, parts = ppo_losses(
-                    logits,
-                    values,
-                    actions[index],
-                    old_log_probs[index],
-                    advantages[index],
-                    returns[index],
-                )
-                optimiser.zero_grad()
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
-                optimiser.step()
-                epoch_losses.append(parts)
+        epoch_losses = ppo_epochs(
+            args.epochs,
+            len(observations),
+            args.batch,
+            make_update(
+                policy,
+                optimiser,
+                observations,
+                actions,
+                old_log_probs,
+                advantages,
+                returns,
+            ),
+            device,
+        )
 
         # The mixed win rate is dominated by weak opponents (random, block), so
         # it saturates at 100% immediately and is useless as a progress signal.
@@ -243,14 +272,31 @@ def main() -> int:
         if self_episodes and self_wins / self_episodes > 0.75:
             self_opponent.load_state_dict(policy.state_dict())
 
+
         record = {
             "iteration": iteration,
             "steps": len(observations),
             "win_rate": win_rate,
             "hard_win_rate": hard_win_rate,
-            "mean_loss": sum(p["loss"] for p in epoch_losses) / max(len(epoch_losses), 1),
-            "entropy": sum(p["entropy"] for p in epoch_losses) / max(len(epoch_losses), 1),
+            "mean_loss": average(epoch_losses, "loss"),
+            "entropy": average(epoch_losses, "entropy"),
+            # PPO health
+            "actor_loss": average(epoch_losses, "actor"),
+            "critic_loss": average(epoch_losses, "critic"),
+            "approx_kl": average(epoch_losses, "approx_kl"),
+            "clip_fraction": average(epoch_losses, "clip_fraction"),
+            "explained_variance": average(epoch_losses, "explained_variance"),
+            "ratio": average(epoch_losses, "ratio"),
+            # reward shape
+            "reward_mean": float(episode_rewards.mean()),
+            "reward_std": float(episode_rewards.std()),
+            "episode_length": len(observations) / max(sum(episodes_by_kind.values()), 1),
         }
+        # Per-archetype win rate, so a regression in one matchup is visible
+        # instead of hidden inside the average.
+        for kind, count in sorted(episodes_by_kind.items()):
+            if count:
+                record[f"win_{kind}"] = wins_by_kind.get(kind, 0) / count
         history.append(record)
         print(
             f"it {iteration:3d} steps {len(observations):6d} "
@@ -270,15 +316,12 @@ def main() -> int:
             best_win_rate = score
             out = Path(args.out)
             out.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(
-                {
-                    "config": config.as_dict(),
-                    "state_dict": policy.state_dict(),
-                    "iteration": iteration,
-                    "win_rate": win_rate,
-                    "hard_win_rate": hard_win_rate,
-                },
+            save_checkpoint(
                 out,
+                config=config.as_dict(),
+                state_dict=policy.state_dict(),
+                iteration=iteration,
+                metrics={"win_rate": win_rate, "hard_win_rate": hard_win_rate},
             )
 
     out = Path(args.out)

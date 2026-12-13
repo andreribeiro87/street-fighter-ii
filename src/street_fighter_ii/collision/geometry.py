@@ -63,10 +63,6 @@ def aabb_overlap(a: AABB, b: AABB) -> bool:
     return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
 
-def aabb_expand(box: AABB, amount: float) -> AABB:
-    return (box[0] - amount, box[1] - amount, box[2] + amount, box[3] + amount)
-
-
 def aabb_swept(first: AABB, second: AABB) -> AABB:
     return (
         min(first[0], second[0]),

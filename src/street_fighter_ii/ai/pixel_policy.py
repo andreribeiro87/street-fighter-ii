@@ -26,7 +26,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import torch
-import torch.nn.functional as F
 from torch import Tensor, nn
 
 from street_fighter_ii.ai.actions import N_ACTIONS
@@ -99,10 +98,13 @@ class PixelPolicy(nn.Module):
         self.actor = nn.Linear(width, self.config.n_actions)
         self.critic = nn.Linear(width, 1)
 
+    def _heads(self, features: Tensor) -> tuple[Tensor, Tensor]:
+        """Actor and critic outputs from trunk features."""
+        return self.actor(features), self.critic(features).squeeze(-1)
+
     def forward(self, frames: Tensor) -> tuple[Tensor, Tensor]:
         """frames: (B, stack*channels, height, width) -> (logits, value)."""
-        features = self.features(frames)
-        return self.actor(features), self.critic(features).squeeze(-1)
+        return self._heads(self.features(frames))
 
     @torch.no_grad()
     def act(self, observation, *, greedy: bool = False) -> int:
@@ -121,54 +123,6 @@ class PixelPolicy(nn.Module):
 
     def parameters_count(self) -> int:
         return sum(p.numel() for p in self.parameters())
-
-
-def observation_to_tensor(observation) -> Tensor:
-    """uint8 frame stack -> (channels*stack, height, width) float tensor.
-
-    The flat layout is frame-major (frame 0's RGB plane, then frame 1's, ...),
-    which is exactly the channel order the convolution expects, so this is a
-    reshape rather than a transpose.
-    """
-    from street_fighter_ii.ai.pixels import to_tensor
-
-    return to_tensor(observation)[0]
-
-
-def ppo_losses(
-    logits: Tensor,
-    values: Tensor,
-    actions: Tensor,
-    old_log_probs: Tensor,
-    advantages: Tensor,
-    returns: Tensor,
-    clip: float = 0.2,
-    value_coef: float = 0.5,
-    entropy_coef: float = 0.004,
-) -> tuple[Tensor, dict[str, float]]:
-    """PPO actor + critic loss with an entropy bonus.
-
-    The entropy coefficient is much smaller than the state-vector policy uses
-    (0.004 vs 0.02).  With 0.02 the actor stayed at the uniform distribution for
-    20 iterations -- entropy 2.75 of a possible 2.77 -- while the critic learned
-    normally.  The pixel signal is weaker per step, so the entropy bonus was
-    winning the tug-of-war against the policy gradient.
-    """
-    log_probs = F.log_softmax(logits, dim=-1)
-    chosen = log_probs.gather(1, actions.unsqueeze(-1)).squeeze(-1)
-    ratio = torch.exp(chosen - old_log_probs)
-    unclipped = ratio * advantages
-    clipped = torch.clamp(ratio, 1.0 - clip, 1.0 + clip) * advantages
-    actor_loss = -torch.min(unclipped, clipped).mean()
-    critic_loss = F.mse_loss(values, returns)
-    entropy = -(log_probs.exp() * log_probs).sum(dim=-1).mean()
-    total = actor_loss + value_coef * critic_loss - entropy_coef * entropy
-    return total, {
-        "loss": total.item(),
-        "actor": actor_loss.item(),
-        "critic": critic_loss.item(),
-        "entropy": entropy.item(),
-    }
 
 
 class PixelPolicyWithState(PixelPolicy):
@@ -207,13 +161,14 @@ class PixelPolicyWithState(PixelPolicy):
         self.state_dim = state_dim
 
     def forward_with_state(self, frames: Tensor) -> tuple[Tensor, Tensor, Tensor]:
-        """frames -> (logits, value, predicted state)."""
+        """frames -> (logits, value, predicted state).
+
+        Adds the auxiliary head on top of :meth:`forward` instead of repeating
+        the convolution stack.
+        """
         features = self.features(frames)
-        return (
-            self.actor(features),
-            self.critic(features).squeeze(-1),
-            self.state_head(features),
-        )
+        logits, value = self._heads(features)
+        return logits, value, self.state_head(features)
 
     def inference_parameters(self) -> int:
         """Parameter count with the training-only head removed."""

@@ -300,11 +300,11 @@ uv run street-fighter-ii --mode model --checkpoint models/policy.pt
 
 | | |
 | --- | --- |
-| Parameters | **407,825** |
+| Parameters | **408,210** |
 | Observation | 67 floats per frame, 4-frame stack |
-| Actions | 16 (movement, guard, throw, jump-ins, fast normals) |
+| Actions | 17 (movement, guard, throw, jump-ins, fast normals, fireball) |
 | Inference | **68 us/tick** — 0.4% of the 16.6 ms frame budget |
-| Training | 400 PPO iterations, ~90k steps each, 12 worker processes |
+| Training | 400 PPO iterations, ~100k steps each, 12 worker processes, ROCm GPU |
 
 ### Training curves
 
@@ -339,18 +339,17 @@ used in training:
 
 | Strategy | Human wins | Damage dealt | Damage taken |
 | --- | --- | --- | --- |
-| Mash A+D+Z+X | **0/20** | 35 | 320 |
-| Mash + walk forward | **0/20** | 68 | 320 |
-| Uniform random | **0/20** | 126 | 320 |
-| Random bursts (human-like) | **0/20** | 104 | 320 |
+| Mash A+D+Z+X | **0/20** | 19 | 320 |
+| Mash + walk forward | **0/20** | 44 | 320 |
+| Uniform random | **0/20** | 91 | 344 |
+| Random bursts (human-like) | **0/20** | 26 | 320 |
 | Turtle (hold back) | **0/20** | 0 | 320 |
-| Block + punish | **0/20** | 28 | 320 |
+| Block + punish | **0/20** | 0 | 320 |
 | Throw spam | **0/20** | 0 | 320 |
-| Jump in | **0/20** | 15 | 320 |
-| Walk back + fireball | **0/20** | 40 | 320 |
+| Jump in | **0/20** | 17 | 320 |
+| Walk back + fireball | **0/20** | 52 | 327 |
 
-**0 wins in 180 rounds.** It also beats the game's own scripted CPU 60/60 across
-all three difficulties.
+**0 wins in 180 rounds**, reproduced with `tools/benchmark_policy.py`.
 
 ### What the game actually is
 
@@ -489,8 +488,9 @@ The world-model code is still in `src/street_fighter_ii/ai/` (`world_model.py`,
 ### Training
 
 ```bash
-uv run python tools/train_policy.py --iterations 250 --episodes 24 --workers 12
-uv run python tools/eval_policy.py --rounds 40
+uv run python tools/train_policy.py --iterations 400 --episodes 24 --workers 12
+uv run python tools/benchmark_policy.py --rounds 40            # state policy
+uv run python tools/benchmark_policy.py --pixel --rounds 10    # pixel policy
 ```
 
 Training needs torch. On this machine the GPU is a Radeon 8060S (gfx1151):

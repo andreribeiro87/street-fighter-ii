@@ -8,7 +8,6 @@ mismatch marks it incompatible instead of offering a doomed match.
 from __future__ import annotations
 
 import hashlib
-import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -109,5 +108,3 @@ class DiscoveryService:
         self.error = ""
 
 
-def now_seconds() -> float:
-    return time.monotonic()

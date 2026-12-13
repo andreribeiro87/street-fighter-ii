@@ -499,30 +499,29 @@ class Match:
 
     # -- snapshots (network + replay) ---------------------------------------
     def snapshot(self) -> MatchSnapshot:
-        fighters = []
-        for fighter in self.fighters:
-            fighters.append(
-                FighterSnapshot(
-                    x=fighter.motion.x,
-                    height=fighter.motion.height,
-                    vx=fighter.motion.vx,
-                    vy=fighter.motion.vy,
-                    facing=fighter.facing,
-                    health=fighter.health.current,
-                    dizzy=fighter.health.dizzy,
-                    state=fighter.fsm.current_name,
-                    state_timer=fighter.state_timer,
-                    move_id=fighter.move.id if fighter.move else "",
-                    move_tick=fighter.move_tick,
-                    hitstop=fighter.hitstop,
-                    invulnerable=fighter.invulnerable,
-                    crouching=fighter.crouching,
-                    pending_knockdown=fighter.pending_knockdown,
-                    blocking=fighter.blocking,
-                    holding_back=fighter.holding_back,
-                    anim_elapsed=fighter.anim.elapsed,
-                )
+        fighters = tuple(
+            FighterSnapshot(
+                x=fighter.motion.x,
+                height=fighter.motion.height,
+                vx=fighter.motion.vx,
+                vy=fighter.motion.vy,
+                facing=fighter.facing,
+                health=fighter.health.current,
+                dizzy=fighter.health.dizzy,
+                state=fighter.fsm.current_name,
+                state_timer=fighter.state_timer,
+                move_id=fighter.move.id if fighter.move else "",
+                move_tick=fighter.move_tick,
+                hitstop=fighter.hitstop,
+                invulnerable=fighter.invulnerable,
+                crouching=fighter.crouching,
+                pending_knockdown=fighter.pending_knockdown,
+                blocking=fighter.blocking,
+                holding_back=fighter.holding_back,
+                anim_elapsed=fighter.anim.elapsed,
             )
+            for fighter in self.fighters
+        )
         projectiles = tuple(
             ProjectileSnapshot(
                 owner=projectile.owner,

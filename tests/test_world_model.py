@@ -11,6 +11,7 @@ from __future__ import annotations
 import unittest
 
 from street_fighter_ii.ai.actions import (
+    ACTIONS,
     N_ACTIONS,
     action_name,
     is_canonical,
@@ -126,7 +127,7 @@ class ObservationTestCase(unittest.TestCase):
 
 class ActionTestCase(unittest.TestCase):
     def test_action_count(self) -> None:
-        self.assertEqual(N_ACTIONS, 16)
+        self.assertEqual(N_ACTIONS, len(ACTIONS))
         self.assertEqual(len(legal_actions()), N_ACTIONS)
 
     def test_round_trip_is_exact(self) -> None:
@@ -332,3 +333,31 @@ class PerspectiveTestCase(unittest.TestCase):
         match = self.make_match()
         self.assertEqual(len(encode(match, player=0)), OBS_DIM)
         self.assertEqual(len(encode(match, player=1)), OBS_DIM)
+
+
+class RewardBalanceTestCase(unittest.TestCase):
+    """The reward's terms must not make a degenerate policy optimal.
+
+    Regression: the per-tick term used to be a *penalty*, so the agent was
+    rewarded for ending episodes quickly.  It is now a duration reward, and the
+    invariant that keeps it safe is that stalling to a draw can never pay.
+    """
+
+    def test_duration_reward_cannot_outweigh_the_win_bonus(self) -> None:
+        from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
+
+        if DURATION_REWARD > 0:
+            self.assertLess(MAX_TICKS * DURATION_REWARD, WIN_BONUS)
+
+    def test_stalling_to_a_draw_is_net_negative(self) -> None:
+        from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
+
+        # A draw is not a win, so it pays -WIN_BONUS on top of the duration term.
+        stalled = MAX_TICKS * DURATION_REWARD - WIN_BONUS
+        self.assertLess(stalled, 0)
+
+    def test_winning_is_worth_more_than_the_longest_fight(self) -> None:
+        from street_fighter_ii.ai.env import DURATION_REWARD, MAX_TICKS, WIN_BONUS
+
+        # A win at the tick cap must still beat a full-length episode.
+        self.assertGreater(WIN_BONUS, MAX_TICKS * DURATION_REWARD - WIN_BONUS)

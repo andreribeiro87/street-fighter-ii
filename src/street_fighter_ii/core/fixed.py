@@ -17,20 +17,9 @@ def to_units(pixels: float) -> int:
     return round(pixels * SUBPIXEL)
 
 
-def to_pixels(units: int) -> float:
-    return units / SUBPIXEL
-
-
 def floor_pixels(units: int) -> int:
     """Pixel coordinate used for drawing (floor keeps sprites aligned)."""
     return units // SUBPIXEL
-
-
-def lerp_units(start: int, end: int, numerator: int, denominator: int) -> int:
-    """Deterministic interpolation for render-only smoothing."""
-    if denominator <= 0:
-        return end
-    return start + (end - start) * numerator // denominator
 
 
 def clamp(value: int, low: int, high: int) -> int:

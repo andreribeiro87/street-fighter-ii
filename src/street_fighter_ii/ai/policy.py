@@ -12,11 +12,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import torch
-import torch.nn.functional as F
 from torch import Tensor, nn
 
 from street_fighter_ii.ai.actions import N_ACTIONS
 from street_fighter_ii.ai.observation import OBS_DIM, STACK
+from street_fighter_ii.ai.ppo import ppo_losses
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,30 +90,4 @@ class Policy(nn.Module):
         return sum(p.numel() for p in self.parameters())
 
 
-def ppo_losses(
-    logits: Tensor,
-    values: Tensor,
-    actions: Tensor,
-    old_log_probs: Tensor,
-    advantages: Tensor,
-    returns: Tensor,
-    clip: float = 0.2,
-    value_coef: float = 0.5,
-    entropy_coef: float = 0.02,
-) -> tuple[Tensor, dict[str, float]]:
-    """PPO actor + critic loss with an entropy bonus."""
-    log_probs = F.log_softmax(logits, dim=-1)
-    chosen = log_probs.gather(1, actions.unsqueeze(-1)).squeeze(-1)
-    ratio = torch.exp(chosen - old_log_probs)
-    unclipped = ratio * advantages
-    clipped = torch.clamp(ratio, 1.0 - clip, 1.0 + clip) * advantages
-    actor_loss = -torch.min(unclipped, clipped).mean()
-    critic_loss = F.mse_loss(values, returns)
-    entropy = -(log_probs.exp() * log_probs).sum(dim=-1).mean()
-    total = actor_loss + value_coef * critic_loss - entropy_coef * entropy
-    return total, {
-        "loss": total.item(),
-        "actor": actor_loss.item(),
-        "critic": critic_loss.item(),
-        "entropy": entropy.item(),
-    }
+__all__ = ["Policy", "PolicyConfig", "ppo_losses"]

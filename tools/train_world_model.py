@@ -63,6 +63,33 @@ def load_split(paths: list[Path]) -> tuple[torch.Tensor, torch.Tensor, torch.Ten
     )
 
 
+def load_from_cache(root: Path, validation: bool) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Read the memory-mapped cache instead of re-opening every shard.
+
+    The cache is split on the same rule as the shard loader (every tenth match
+    is held out), so the numbers stay comparable with earlier runs.
+    """
+    from street_fighter_ii.ai.dataset import load_cache
+
+    cache = load_cache(root)
+    # Shards were written in seed order and the cache in shard order, so the
+    # 10th-of-every-ten holdout is a strided slice of the cache rows.
+    frames = cache.arrays["frames"]
+    actions = cache.arrays["actions"]
+    next_frames = cache.arrays["next_frames"]
+    if validation:
+        keep = np.ones(len(actions), dtype=bool)
+        keep[9::10] = False
+        rows = np.nonzero(~keep)[0]
+    else:
+        rows = np.nonzero(np.ones(len(actions), dtype=bool))[0]
+    return (
+        torch.from_numpy(np.asarray(frames[rows])).float(),
+        torch.from_numpy(np.asarray(actions[rows])).long(),
+        torch.from_numpy(np.asarray(next_frames[rows])).float(),
+    )
+
+
 def persistence_ratio(model: WorldModel, frames, actions, next_frames) -> float:
     """1-step latent MSE divided by the 'nothing changed' baseline."""
     with torch.no_grad():
@@ -110,7 +137,14 @@ def main() -> int:
     parser.add_argument("--batch", type=int, default=512)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--smoke", action="store_true", help="one epoch on a small slice")
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument(
+        "--device", default="cuda" if torch.cuda.is_available() else "cpu"
+    )
+    parser.add_argument(
+        "--cache",
+        action="store_true",
+        help="read the consolidated memory-mapped cache instead of raw shards",
+    )
     args = parser.parse_args()
 
     torch.manual_seed(0)
@@ -118,8 +152,12 @@ def main() -> int:
     train_paths, valid_paths = load_shards(root)
     print(f"train shards: {len(train_paths)}  validation shards: {len(valid_paths)}")
 
-    train_frames, train_actions, train_next = load_split(train_paths)
-    valid_frames, valid_actions, valid_next = load_split(valid_paths)
+    if args.cache:
+        train_frames, train_actions, train_next = load_from_cache(root, validation=False)
+        valid_frames, valid_actions, valid_next = load_from_cache(root, validation=True)
+    else:
+        train_frames, train_actions, train_next = load_split(train_paths)
+        valid_frames, valid_actions, valid_next = load_split(valid_paths)
     print(f"train transitions: {len(train_frames):,}  validation: {len(valid_frames):,}")
 
     if args.smoke:

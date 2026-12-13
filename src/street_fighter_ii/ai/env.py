@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
+from typing import Protocol
 
 from street_fighter_ii.ai.actions import to_frame
 from street_fighter_ii.ai.observation import STACK, encode, stack
@@ -32,9 +33,18 @@ LEGAL_MASKS: tuple[int, ...] = tuple(
 #: and then being cut off before the match resolved.
 MAX_TICKS = 20_000
 
-#: Cost per tick.  Small enough not to dominate the damage signal, large enough
-#: that stalling for 2000 ticks costs more than losing a trade.
-TIME_PENALTY = 0.0002
+#: Reward per tick of fight.  Positive on purpose: a *penalty* per tick taught
+#: the agent to end episodes as fast as possible rather than to play them out.
+#:
+#: It is bounded by construction -- the most a full-length episode can earn is
+#: ``MAX_TICKS * DURATION_REWARD`` (3.0 at the default), which is deliberately
+#: below ``WIN_BONUS``.  A draw costs ``-WIN_BONUS`` and a full stall earns at
+#: most the duration term, so stalling to a draw is always net negative and the
+#: agent still has to win.  ``_check_time_budget`` enforces that invariant.
+#:
+#: Set it negative to get a rushing agent back; the trade is documented, not
+#: hidden in a constant name.
+DURATION_REWARD = 0.00015
 
 #: Multiplier on the damage term, so one clean hit outweighs the time penalty.
 DAMAGE_SCALE = 10.0
@@ -42,6 +52,11 @@ DAMAGE_SCALE = 10.0
 #: Terminal reward.  Large enough that winning is always worth more than any
 #: amount of trading, which is what makes the agent play to finish.
 WIN_BONUS = 5.0
+
+#: Reward for closing the distance, scaled by the stage width.  Small on
+#: purpose: enough that stepping in beats standing still, not enough to beat
+#: actually landing a hit.
+APPROACH_REWARD = 0.2
 
 #: Reward for landing a hit on the tick after a block.  Small: it makes the
 #: counter-hit discoverable without making "block then swing" the whole plan.
@@ -60,14 +75,78 @@ PUNISH_REWARD = 0.15
 BLOCK_REWARD = 0.0
 
 
+def _check_time_budget() -> None:
+    """The duration reward must never be able to pay for stalling to a draw.
+
+    A stalled episode earns ``MAX_TICKS * DURATION_REWARD`` and, because a draw
+    is not a win, also pays ``-WIN_BONUS``.  If the duration term could cover
+    that, standing still would be the optimal policy.
+    """
+    if DURATION_REWARD > 0 and MAX_TICKS * DURATION_REWARD >= WIN_BONUS:
+        raise AssertionError(
+            f"duration reward {MAX_TICKS * DURATION_REWARD:.2f} over {MAX_TICKS} "
+            f"ticks can outweigh the {WIN_BONUS} win bonus; stalling would pay"
+        )
+
+
+_check_time_budget()
+
+
 @dataclass(slots=True)
 class Step:
-    """One transition."""
+    """One transition.
 
-    observation: list[float]
+    ``observation`` is whatever the :class:`ObservationSource` produced -- the
+    state vector or a rendered frame stack.  ``state`` is the 67-float vector
+    kept alongside it as an auxiliary training target, never as an input.
+    """
+
+    observation: object
     reward: float
     done: bool
     won: bool
+    state: object = None
+
+
+class ObservationSource(Protocol):
+    """What the learner sees, and how it is built.
+
+    Splitting this out is what lets one environment serve both policies: the
+    only real difference between the state agent and the pixel agent was the
+    observation, and keeping two near-identical ``DuelEnv`` classes meant their
+    reward functions drifted apart (the pixel copy still had
+    ``BLOCK_REWARD = 0.02`` and lacked the punish and approach terms).
+    """
+
+    def reset(self, match: Match) -> None:
+        """Start a new episode at ``match``."""
+        ...
+
+    def advance(self, match: Match) -> None:
+        """Record the frame ``match`` now shows."""
+        ...
+
+    def current(self) -> object:
+        """The stacked observation, without changing the history."""
+        ...
+
+
+class StateSource:
+    """The 67-float state vector, seen from one player's side."""
+
+    def __init__(self, player: int = 0) -> None:
+        self.player = player
+        self.history: list[list[float]] = []
+
+    def reset(self, match: Match) -> None:
+        self.history = [encode(match, player=self.player)]
+
+    def advance(self, match: Match) -> None:
+        self.history.append(encode(match, player=self.player))
+        del self.history[:-STACK]
+
+    def current(self) -> list[float]:
+        return stack(self.history)
 
 
 class DuelEnv:
@@ -78,7 +157,13 @@ class DuelEnv:
     curriculum work: the agent always faces something roughly as good as itself.
     """
 
-    def __init__(self, seed: int = 0, opponent=None, player: int = 0) -> None:
+    def __init__(
+        self,
+        seed: int = 0,
+        opponent=None,
+        player: int = 0,
+        source: ObservationSource | None = None,
+    ) -> None:
         self.characters = load_characters()
         self.seed = seed
         self.random = random.Random(seed)
@@ -88,8 +173,10 @@ class DuelEnv:
         #: won 10/10 in that seat and 0/10 in the other, even with a mirrored
         #: observation, because it had never seen the mirrored view.
         self.player = player
+        #: How the learner's observation is built.  Defaults to the state
+        #: vector; pass a ``PixelSource`` to play from rendered frames.
+        self.source: ObservationSource = source or StateSource(player)
         self.match: Match | None = None
-        self.history: list[list[float]] = []
         self.ticks = 0
         self._previous_health = (0, 0)
         self._previous_distance = 0.0
@@ -102,7 +189,7 @@ class DuelEnv:
             self.seed = seed
             self.random = random.Random(seed)
         self.match = Match(self.characters["ryu"], self.characters["ken"], seed=self.seed)
-        self.history = [encode(self.match, player=self.player)]
+        self.source.reset(self.match)
         self.ticks = 0
         self._previous_health = (
             self.match.fighters[self.player].health.current,
@@ -112,10 +199,11 @@ class DuelEnv:
             abs(self.match.fighters[1].motion.x - self.match.fighters[0].motion.x) / 256.0
         )
         self._blocked_last_tick = False
-        return stack(self.history)
+        return self.source.current()
 
-    def observe(self) -> list[float]:
-        return stack(self.history)
+    def observe(self):
+        """The current stacked observation."""
+        return self.source.current()
 
     # -- stepping ------------------------------------------------------------
     def step(self, action: int) -> Step:
@@ -138,13 +226,20 @@ class DuelEnv:
             match.step(opponent_input, learner_input)
         self.ticks += 1
 
-        current = encode(match, player=self.player)
-        self.history.append(current)
-        if len(self.history) > STACK:
-            del self.history[0]
-
+        self.source.advance(match)
+        observation = self.source.current()
         reward, done, won = self._reward()
-        return Step(stack(self.history), reward, done, won)
+        return Step(observation, reward, done, won, encode(match))
+
+    def close(self) -> None:
+        """Release the observation source, if it holds a resource.
+
+        ``StateSource`` holds nothing; ``PixelSource`` owns a headless pygame
+        engine and must be closed or the worker leaks a surface per episode.
+        """
+        close = getattr(self.source, "close", None)
+        if close is not None:
+            close()
 
     def _opponent_input(self) -> InputFrame:
         if self.opponent is None:
@@ -152,50 +247,55 @@ class DuelEnv:
         return self.opponent(self.match)
 
     def _reward(self) -> tuple[float, bool, bool]:
-        """Damage differential, a time penalty, and a terminal win bonus.
+        """Per-tick reward: damage exchange, guard credit, spacing, and time.
 
-        Health resets between rounds, so the reward is computed from the change
-        within the tick, not from the absolute value.
+        Each term exists because the agent misbehaved without it, measured
+        against the scripted opponents:
 
-        The time penalty is not cosmetic.  Without it the agent learned to
-        retreat: it picked ``left+hk`` 41% of ticks, lost 0-106 to a throw
-        opponent, and still collected a positive reward for not being hit.  A
-        small cost per tick makes stalling strictly worse than engaging, and the
-        terminal bonus is what makes winning the only way to score well.
+        * **Damage** is scaled 10x.  A heavy does 16 of 160 health (0.1 raw)
+          while the time penalty over a typical episode is 0.85, so unscaled
+          the only learnable signal was "end the episode sooner" -- which is
+          exactly the stalling that was observed.
+        * **Time penalty** makes stalling strictly worse than engaging.  With
+          no cost per tick the agent picked a retreating heavy kick 41% of the
+          time, lost 0-106, and still earned a positive reward for not being hit.
+        * **Block credit** keeps guard discoverable without making it
+          dominant.  At zero the agent blocked 27% of ticks against a
+          98%-attack opponent and lost 0-146.
+        * **Punish credit** pays for converting a block into damage.  Guarding
+          alone was not enough: the agent blocked 44% of ticks and still lost
+          20/20 to a patient opponent.
+        * **Approach** pays for closing the gap.  The trained agent walked on
+          0.5% of ticks (18 of 4000) and swung from wherever it stood.  Kept
+          small on purpose -- at 0.5 it outweighed damage and cost 60 points of
+          win rate.
+        * **Terminal bonus** makes winning worth more than any amount of
+          trading.
         """
         match = self.match
         assert match is not None
         me = match.fighters[self.player]
         them = match.fighters[1 - self.player]
+
         health = (me.health.current, them.health.current)
         dealt = max(0, self._previous_health[1] - health[1])
         taken = max(0, self._previous_health[0] - health[0])
         self._previous_health = health
+
+        guarded = BLOCK_REWARD if me.last_blocked and taken == 0 else 0.0
+        punished = PUNISH_REWARD if self._blocked_last_tick and dealt > 0 else 0.0
         self._blocked_last_tick = bool(me.last_blocked)
 
-        # Damage is scaled up so a single hit is worth far more than the time
-        # penalty: a heavy does 16 of 160 health, so 16/160 = 0.1 raw, and the
-        # penalty over a typical 1700-tick episode is 0.85.  Without the scale
-        # the agent's only learnable signal was "end the episode sooner", which
-        # is exactly the stalling behaviour that was observed.
-        # Blocking a hit is worth a fraction of landing one: it teaches the
-        # agent that guard is a real option, without making turtling optimal.
-        # Measured without it, the agent blocked 27% of ticks against a
-        # 98%-attack opponent and still lost 0-146.
-        # Reward a counter-hit: damage dealt on the tick right after a block.
-        # Guarding alone is not enough -- the agent learned to block (44% of
-        # ticks) and still lost 20/20 to a patient opponent, because it never
-        # converted the block into damage.  This pays for the conversion, not
-        # for the guard itself.
-        blocked = 0.0
-        if me.last_blocked and taken == 0:
-            blocked = BLOCK_REWARD
-        if self._blocked_last_tick and dealt > 0:
-            blocked += PUNISH_REWARD
+        distance = abs(them.motion.x - me.motion.x) / 256.0
+        closing = APPROACH_REWARD * (self._previous_distance - distance) / 384.0
+        self._previous_distance = distance
+
         reward = (
             DAMAGE_SCALE * (dealt - 0.8 * taken) / 160.0
-            + blocked
-            - TIME_PENALTY
+            + guarded
+            + punished
+            + closing
+            + DURATION_REWARD
         )
 
         done = match.phase is Phase.MATCH_OVER or self.ticks >= MAX_TICKS
@@ -203,16 +303,6 @@ class DuelEnv:
         if done:
             reward += WIN_BONUS if won else -WIN_BONUS
         return reward, done, won
-
-
-def random_opponent(seed: int = 0):
-    """Uniform random legal inputs: the floor the learner must clear."""
-    rng = random.Random(seed)
-
-    def policy(match: Match) -> InputFrame:
-        return InputFrame(rng.choice(LEGAL_MASKS))
-
-    return policy
 
 
 def scripted_opponent(kind: str = "aggr", seed: int = 0, player: int = 1):

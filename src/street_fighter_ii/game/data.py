@@ -21,7 +21,6 @@ from types import MappingProxyType
 
 from street_fighter_ii.engine.base import Point, Rect
 from street_fighter_ii.game.moves import Move, build_moves
-from street_fighter_ii.game.rules import GROUND_Y
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ASSET_ROOT = Path(os.environ.get("SF2_ASSETS", _PROJECT_ROOT / "assets"))
@@ -228,8 +227,3 @@ def _portrait(
     raise KeyError(f"{key}: portrait band {portrait['band']} not found")
 
 
-def feet_to_screen(height_units: int) -> int:
-    """Convert a simulation height (sub-pixel, up) to a screen y coordinate."""
-    from street_fighter_ii.core.fixed import floor_pixels
-
-    return GROUND_Y - floor_pixels(height_units)

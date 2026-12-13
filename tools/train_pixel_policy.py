@@ -27,13 +27,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import numpy as np
 import torch
 
-from street_fighter_ii.ai.pixel_policy import (
-    PixelPolicyConfig,
-    PixelPolicyWithState,
-    ppo_losses,
-)
+from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
 from street_fighter_ii.ai.pixel_rollout import collect_parallel, make_pool, make_tasks
 from street_fighter_ii.ai.pixels import CHANNELS, FRAME_SIZE, HEIGHT, STACK, WIDTH
+from street_fighter_ii.ai.ppo import generalized_advantages, ppo_losses
+from street_fighter_ii.ai.training import average, ppo_epochs
 
 #: Opponent mix.  Mostly self-play, with the scripted baselines kept in so the
 #: agent cannot overfit to its own habits.  ``aggr`` is the strongest fixed
@@ -111,35 +109,53 @@ def _to_input(frames: torch.Tensor, device, config: PixelPolicyConfig) -> torch.
     )
 
 
-def generalized_advantages(
-    rewards: torch.Tensor,
-    values: torch.Tensor,
-    dones: torch.Tensor,
-    gamma: float = 0.99,
-    lam: float = 0.95,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """GAE(lambda) advantages and the returns they imply.
+def make_update(
+    policy,
+    optimiser,
+    observations,
+    states,
+    actions,
+    old_log_probs,
+    advantages,
+    returns,
+    config,
+    device,
+    aux_weight,
+):
+    """Bind one iteration's tensors into a minibatch update.
 
-    Plain Monte-Carlo returns do not work here.  The terminal bonus is +-5 while
-    a single hit is worth ~1, so within an episode the return is almost constant
-    and the advantage carries no information about *which* action mattered --
-    measured: return std 1.14 with min/max exactly -5/+5, i.e. entirely the
-    terminal term.  GAE bootstraps from the critic at every step, so the
-    per-action credit is visible long before the episode ends.
+    The observations stay ``uint8`` on the host and are converted per minibatch:
+    a 50k-step batch is 3.4 GB that way and 13.4 GB as float32.
     """
-    ticks = len(rewards)
-    advantages = torch.zeros(ticks, device=rewards.device)
-    running = 0.0
-    for index in range(ticks - 1, -1, -1):
-        if dones[index]:
-            next_value = 0.0
-            running = 0.0
-        else:
-            next_value = float(values[index + 1]) if index + 1 < ticks else 0.0
-        delta = float(rewards[index]) + gamma * next_value - float(values[index])
-        running = delta + gamma * lam * running
-        advantages[index] = running
-    return advantages, advantages + values
+
+    def update(index):
+        inputs = (
+            observations[index]
+            .float()
+            .div_(255.0)
+            .reshape(-1, config.in_channels, config.height, config.width)
+        )
+        logits, values, predicted_state = policy.forward_with_state(inputs)
+        loss, parts = ppo_losses(
+            logits,
+            values,
+            actions[index],
+            old_log_probs[index],
+            advantages[index],
+            returns[index],
+        )
+        # Auxiliary supervision: the image must be enough to recover the game
+        # state.  Privileged at training time only -- see PixelPolicyWithState.
+        aux = torch.nn.functional.mse_loss(predicted_state, states[index])
+        loss = loss + aux_weight * aux
+        parts["aux"] = aux.item()
+        optimiser.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
+        optimiser.step()
+        return parts
+
+    return update
 
 
 def main() -> int:
@@ -168,6 +184,8 @@ def main() -> int:
         args.episodes = 2
         args.epochs = 1
         args.workers = 2
+        # Never write a smoke run over the real checkpoint.
+        args.out = "/tmp/smoke-pixel-policy.pt"
 
     torch.manual_seed(args.seed)
     device = torch.device(args.device)
@@ -196,10 +214,12 @@ def main() -> int:
             pool.join()
 
         batch = batch_from_episodes(episodes)
-        # Stay on CPU as uint8; each mini-batch is converted on demand.
-        observations = batch["observations"]
+        # Move the whole batch to the GPU once, still as uint8.  Gathering rows
+        # from a 3.4 GB CPU tensor and converting them per mini-batch was the
+        # real bottleneck: the main process sat at 196% CPU with the GPU idle.
+        observations = batch["observations"].to(device)
         actions = batch["actions"].to(device)
-        states = batch["states"]
+        states = batch["states"].to(device)
         old_log_probs = batch["old_log_probs"].to(device)
         rewards = batch["rewards"].to(device)
         dones = batch["dones"].to(device)
@@ -229,44 +249,50 @@ def main() -> int:
         advantages, returns = generalized_advantages(rewards, values, dones)
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
 
-        losses = []
-        for _ in range(args.epochs):
-            permutation = torch.randperm(len(observations), device=device)
-            for start in range(0, len(observations) - args.batch + 1, args.batch):
-                index = permutation[start : start + args.batch].cpu()
-                inputs = _to_input(observations[index], device, config)
-                logits, batch_values, predicted_state = policy.forward_with_state(inputs)
-                loss, parts = ppo_losses(
-                    logits,
-                    batch_values,
-                    actions[index],
-                    old_log_probs[index],
-                    advantages[index],
-                    returns[index],
-                )
-                # Auxiliary supervision: the image must be enough to recover the
-                # game state.  This is privileged information at training time
-                # only -- see PixelPolicyWithState.
-                aux = torch.nn.functional.mse_loss(
-                    predicted_state, states[index].to(device)
-                )
-                loss = loss + args.aux_weight * aux
-                parts["aux"] = aux.item()
-                optimiser.zero_grad()
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
-                optimiser.step()
-                losses.append(parts)
+        epoch_losses = ppo_epochs(
+            args.epochs,
+            len(observations),
+            args.batch,
+            make_update(
+                policy,
+                optimiser,
+                observations,
+                states,
+                actions,
+                old_log_probs,
+                advantages,
+                returns,
+                config,
+                device,
+                args.aux_weight,
+            ),
+            device,
+        )
 
         record = {
             "iteration": iteration,
             "steps": len(observations),
             "win_rate": win_rate,
             "hard_win_rate": hard_win_rate,
-            "loss": sum(p["loss"] for p in losses) / max(len(losses), 1),
-            "entropy": sum(p["entropy"] for p in losses) / max(len(losses), 1),
-            "aux": sum(p.get("aux", 0.0) for p in losses) / max(len(losses), 1),
+            "loss": average(epoch_losses, "loss"),
+            "entropy": average(epoch_losses, "entropy"),
+            "aux": average(epoch_losses, "aux"),
+            # Same PPO-health diagnostics the state trainer records, so the
+            # two training plots carry the same panels.
+            "actor_loss": average(epoch_losses, "actor"),
+            "critic_loss": average(epoch_losses, "critic"),
+            "approx_kl": average(epoch_losses, "approx_kl"),
+            "clip_fraction": average(epoch_losses, "clip_fraction"),
+            "explained_variance": average(epoch_losses, "explained_variance"),
+            "ratio": average(epoch_losses, "ratio"),
+            "reward_mean": float(rewards.mean()),
+            "reward_std": float(rewards.std()),
+            "episode_length": len(observations) / max(sum(episodes_by_kind.values()), 1),
         }
+        # Per-archetype win rate, so one regressed matchup stays visible.
+        for kind, count in sorted(episodes_by_kind.items()):
+            if count:
+                record[f"win_{kind}"] = wins_by_kind.get(kind, 0) / count
         history.append(record)
         print(
             f"it {iteration:3d} steps {len(observations):6d} "
