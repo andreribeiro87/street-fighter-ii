@@ -74,8 +74,7 @@ class CommandBuffer:
     _queue: list[Command] = field(default_factory=list)
 
     def push(self, *commands: Command) -> None:
-        for command in commands:
-            self._queue.append(command)
+        self._queue.extend(commands)
         del self._queue[: max(0, len(self._queue) - self.capacity)]
 
     def pop(self) -> Command | None:

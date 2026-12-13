@@ -42,17 +42,14 @@ class AssetCatalogue:
                     / f"{'08-ryu' if key == 'ryu' else '06-ken'}.png"
                 )
             self.engine.load_image(character.sheet_image, str(sheet))
-        stage = self.root / "generated" / "ken-stage.png"
-        if stage.exists():
+        if (stage := self.root / "generated" / "ken-stage.png").exists():
             self.engine.load_image(STAGE_IMAGE, str(stage))
-        title = self.root / "sprites" / "40-title.png"
-        if title.exists():
+        if (title := self.root / "sprites" / "40-title.png").exists():
             self.engine.load_image("title", str(title))
         # The supplied rip contains the arcade's own 8x8 bitmap font; using it
         # keeps HUD/menu text pixel-identical to the artwork instead of scaling
         # a tiny TrueType face up into mush.
-        font_sheet = self.root / "sprites" / "34-game-text-fonts.png"
-        if font_sheet.exists():
+        if (font_sheet := self.root / "sprites" / "34-game-text-fonts.png").exists():
             self.engine.load_bitmap_font(
                 "font.arcade", str(font_sheet), origin=(1, 1), glyph=(8, 8)
             )

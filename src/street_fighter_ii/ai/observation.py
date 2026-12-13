@@ -1,26 +1,16 @@
 """The observation vector the policy sees.
 
-This module is the one place the numeric layout is defined.  Data collection,
-training and inference all call :func:`encode`, so a field can never be added in
-one place and forgotten in another.
+The single definition of the numeric layout: collection, training and inference
+all call :func:`encode`, so a field cannot be added in one place and forgotten
+in another.
 
-Why a frame stack instead of one snapshot
------------------------------------------
-``MatchSnapshot`` is *not* a sufficient statistic for this simulation.  Restoring
-it into a fresh match and stepping both copies with the same inputs diverges in
-20-36% of transitions, because the snapshot omits ``direction_history`` (which
-drives special-move recognition), ``hit_victims`` (one hit per move), the
-previous pose (used by swept collision), ``last_blocked``, ``combo_window``,
-``available_cancels`` and ``move_spawned``.
+The model sees the last :data:`STACK` frames, not one snapshot.  ``MatchSnapshot``
+is not a sufficient statistic -- it omits ``direction_history``, ``hit_victims``,
+the previous pose and the combo bookkeeping -- and a 4-frame stack was measured
+Markov (zero ambiguous ``(history, action)`` pairs in 4,000 transitions).
 
-Rather than widen the snapshot -- which would change the network wire format for
-the AI's benefit -- the model sees the last :data:`STACK` frames.  A 4-frame
-stack was measured to be Markov: across 4,000 transitions there were zero
-``(history, action)`` pairs with more than one successor, at every stack depth
-from 1 to 8.  The history carries the hidden state implicitly.
+Layout (67 floats, roughly in [-1, 1]):
 
-Layout (67 floats, all roughly in [-1, 1])
-------------------------------------------
 ===========  ==========================================================
 0-2          phase timer, round timer, round number
 3-18         fighter 0: x, height, vx, vy, facing, health, dizzy,
@@ -35,20 +25,10 @@ Layout (67 floats, all roughly in [-1, 1])
              move-already-spawned
 ===========  ==========================================================
 
-Why the damage gates are here
------------------------------
-Damage is a ~0.8% event, and without these three flags it is essentially
-unpredictable: a 200k-parameter MLP reached 2.9% precision on held-out data.
-The reason is that ``hit_victims`` gates whether an active hitbox may connect --
-a move can hit each victim only once -- and ``move_spawned`` gates projectile
-creation.  Neither is in ``MatchSnapshot``, and neither can be inferred from a
-frame stack, because they are set and cleared by events the observation does not
-show.  Adding them raised precision to 7.7% on the same test, which is the
-difference between a planner that can imagine landing a hit and one that cannot.
-
-Fighter 0 is always the player the model controls, so the vector is written
-from that player's point of view and the model never has to learn "which side am
-I on".
+The damage gates are included because ``hit_victims`` gates whether an active
+hitbox may connect, and neither it nor ``move_spawned`` is in the snapshot nor
+inferable from a frame stack.  Fighter 0 is always the player the model
+controls, so the vector is written from that player's point of view.
 """
 
 from __future__ import annotations

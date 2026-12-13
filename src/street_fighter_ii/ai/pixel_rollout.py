@@ -25,14 +25,13 @@ from multiprocessing import Pool
 import torch
 
 from street_fighter_ii.ai.actions import to_frame
-from street_fighter_ii.ai.env import scripted_opponent
-from street_fighter_ii.ai.pixel_env import PixelDuelEnv
+from street_fighter_ii.ai.env import DuelEnv, scripted_opponent
 from street_fighter_ii.ai.pixel_policy import (
     PixelPolicy,
     PixelPolicyConfig,
     PixelPolicyWithState,
 )
-from street_fighter_ii.ai.pixels import STACK, stack_frames, to_tensor
+from street_fighter_ii.ai.pixels import STACK, PixelSource, stack_frames, to_tensor
 from street_fighter_ii.core.input import InputFrame
 
 _WORKER_POLICY: PixelPolicy | None = None
@@ -61,15 +60,19 @@ class PixelEpisode:
 def _init_worker(config_dict: dict, state_dict: dict) -> None:
     global _WORKER_POLICY
     torch.set_num_threads(1)
-    # Must match the trainer's class: the checkpoint carries the training-only
-    # state head, and loading it into a plain PixelPolicy fails with unexpected
-    # keys -- which hung the pool instead of raising.
-    _WORKER_POLICY = PixelPolicyWithState(
-        PixelPolicyConfig.from_dict(config_dict),
-        state_dim=int(state_dict["state_head.weight"].shape[0]),
-    )
-    _WORKER_POLICY.load_state_dict(state_dict)
-    _WORKER_POLICY.eval()
+    # The class must match the checkpoint exactly: the trainer saves the
+    # training-only state head, and loading that into a plain PixelPolicy fails
+    # with unexpected keys.  A policy without the head is also accepted, so
+    # callers can hand in either.
+    config = PixelPolicyConfig.from_dict(config_dict)
+    if "state_head.weight" in state_dict:
+        policy = PixelPolicyWithState(
+            config, state_dim=int(state_dict["state_head.weight"].shape[0])
+        )
+    else:
+        policy = PixelPolicy(config)
+    policy.load_state_dict(state_dict)
+    _WORKER_POLICY = policy.eval()
 
 
 def _make_opponent(kind: str, seed: int):
@@ -99,7 +102,7 @@ def play_episode(task: tuple[str, int, int]) -> PixelEpisode:
     """Play one episode.  ``task`` is (opponent kind, seed, opponent seed)."""
     kind, seed, opponent_seed = task
     opponent = _make_opponent(kind, opponent_seed)
-    env = PixelDuelEnv(seed=seed, opponent=opponent)
+    env = DuelEnv(seed=seed, opponent=opponent, source=PixelSource())
     observation = env.observe()
 
     import numpy as np

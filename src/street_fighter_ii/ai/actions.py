@@ -50,6 +50,10 @@ ACTIONS: tuple[tuple[str, int], ...] = (
     ("back+hp", int(Button.LEFT | Button.HP)),
     ("back+lk", int(Button.LEFT | Button.LK)),
     ("down-forward+hp", int(Button.DOWN | Button.RIGHT | Button.HP)),
+    # The dedicated fireball key (F/H).  A fast 6-damage projectile with a
+    # 9-frame startup, added to the game after this table was first written;
+    # without it the agent could not use the move at all.
+    ("fireball", int(Button.FIREBALL)),
 )
 
 #: Number of discrete actions.

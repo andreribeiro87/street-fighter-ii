@@ -130,17 +130,6 @@ def make_pool(workers: int, policy: Policy) -> Pool:
     )
 
 
-def refresh_pool(pool: Pool, policy: Policy, workers: int) -> Pool:
-    """Rebuild the pool so every worker gets the newest weights.
-
-    Rebuilding is cheaper than shipping weights to each worker individually and
-    keeps the worker code free of any synchronisation logic.
-    """
-    pool.close()
-    pool.join()
-    return make_pool(workers, policy)
-
-
 def collect_parallel(
     pool: Pool,
     tasks: list[tuple[str, int, int]],

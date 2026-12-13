@@ -113,3 +113,30 @@ def to_tensor(observation: np.ndarray):
 
     tensor = torch.from_numpy(np.ascontiguousarray(observation)).float().div_(255.0)
     return tensor.reshape(1, CHANNELS * STACK, HEIGHT, WIDTH)
+
+
+class PixelSource:
+    """The last :data:`STACK` rendered frames, as the learner's observation.
+
+    Implements the same ``ObservationSource`` protocol as ``StateSource`` in
+    ``env.py``, so ``DuelEnv`` serves both policies.  There is no circular
+    import because this module never imports the environment -- the protocol is
+    structural.
+    """
+
+    def __init__(self, grabber: FrameGrabber | None = None) -> None:
+        self.grabber = grabber or FrameGrabber()
+        self.history: list = []
+
+    def reset(self, match) -> None:
+        self.history = [self.grabber.grab(match)]
+
+    def advance(self, match) -> None:
+        self.history.append(self.grabber.grab(match))
+        del self.history[:-STACK]
+
+    def current(self):
+        return stack_frames(self.history)
+
+    def close(self) -> None:
+        self.grabber.close()

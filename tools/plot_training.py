@@ -51,119 +51,69 @@ def smooth(values: list[float], window: int = 10) -> list[float]:
     return out
 
 
-def plot_policy(history: list[dict], out: Path) -> Path:
-    """Win rate, worst-archetype win rate, entropy and loss for the state policy."""
+#: Panels drawn for every history file, as (key, title, ylabel).  A key that is
+#: missing from a history is skipped, so one renderer serves both trainers.
+PANELS: tuple[tuple[str, str, str], ...] = (
+    ("win_rate", "Overall win rate", "%"),
+    ("hard_win_rate", "Worst-archetype win rate", "%"),
+    ("entropy", "Policy entropy", "nats"),
+    ("mean_loss", "PPO loss", ""),
+    ("loss", "PPO loss", ""),
+    ("actor_loss", "Actor loss", ""),
+    ("critic_loss", "Critic loss", ""),
+    ("approx_kl", "Approx KL", ""),
+    ("clip_fraction", "Clip fraction", ""),
+    ("explained_variance", "Explained variance", ""),
+    ("ratio", "Mean importance ratio", ""),
+    ("reward_mean", "Mean episode reward", ""),
+    ("reward_std", "Episode reward std", ""),
+    ("episode_length", "Episode length", "ticks"),
+    ("aux", "Auxiliary state loss", ""),
+    ("steps", "Steps per iteration", ""),
+)
+
+
+def plot_history(history: list[dict], title: str, out: Path, name: str) -> Path:
+    """Draw every metric present in ``history`` as its own panel."""
+    available = [(key, label, unit) for key, label, unit in PANELS if key in history[0]]
+    # Per-archetype win rates are recorded as ``win_<kind>``.
+    archetypes = sorted(
+        key for key in history[0] if key.startswith("win_")
+    )
+    available += [(key, key[4:] + " win rate", "%") for key in archetypes]
+
+    columns = 3
+    rows = (len(available) + columns - 1) // columns
+    figure, axes = plt.subplots(rows, columns, figsize=(13, 3.1 * rows))
+    figure.suptitle(title, fontsize=13, y=0.995)
+    flat = list(axes.flatten()) if rows > 1 else list(axes)
+
     iterations = [row["iteration"] for row in history]
-    figure, axes = plt.subplots(2, 2, figsize=(11, 7))
-    figure.suptitle("State policy — PPO self-play (400 iterations)", fontsize=13)
+    for axis, (key, label, unit) in zip(flat, available):
+        values = [row.get(key, 0.0) for row in history]
+        percent = unit == "%"
+        scale = 100.0 if percent else 1.0
+        axis.plot(iterations, [v * scale for v in values], alpha=0.3, linewidth=0.8)
+        axis.plot(iterations, [v * scale for v in smooth(values)], linewidth=2)
+        axis.set_title(label, fontsize=9)
+        axis.set_xlabel("iteration", fontsize=8)
+        if unit:
+            axis.set_ylabel(unit, fontsize=8)
+        if key == "entropy":
+            import math
 
-    ax = axes[0][0]
-    ax.plot(iterations, [r["win_rate"] * 100 for r in history],
-            color=COLOURS["win_rate"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, [v * 100 for v in smooth([r["win_rate"] for r in history])],
-            color=COLOURS["win_rate"], linewidth=2, label="overall")
-    ax.plot(iterations, [r["hard_win_rate"] * 100 for r in history],
-            color=COLOURS["hard_win_rate"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, [v * 100 for v in smooth([r["hard_win_rate"] for r in history])],
-            color=COLOURS["hard_win_rate"], linewidth=2, label="worst archetype")
-    ax.set_title("Win rate")
-    ax.set_ylabel("%")
-    ax.set_ylim(-2, 102)
-    ax.legend(loc="lower right", fontsize=8)
-    ax.grid(alpha=0.3)
+            from street_fighter_ii.ai.actions import N_ACTIONS
 
-    ax = axes[0][1]
-    ax.plot(iterations, [r["entropy"] for r in history],
-            color=COLOURS["entropy"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, smooth([r["entropy"] for r in history]),
-            color=COLOURS["entropy"], linewidth=2)
-    ax.axhline(2.7726, color="grey", linestyle="--", linewidth=1,
-               label="uniform (ln 16)")
-    ax.set_title("Policy entropy")
-    ax.set_ylabel("nats")
-    ax.legend(fontsize=8)
-    ax.grid(alpha=0.3)
+            axis.axhline(math.log(N_ACTIONS), color="grey", linestyle="--",
+                         linewidth=1, label="uniform")
+        axis.tick_params(labelsize=7)
+        axis.grid(alpha=0.3)
 
-    ax = axes[1][0]
-    ax.plot(iterations, [r["mean_loss"] for r in history],
-            color=COLOURS["loss"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, smooth([r["mean_loss"] for r in history]),
-            color=COLOURS["loss"], linewidth=2)
-    ax.axhline(0, color="grey", linewidth=0.8)
-    ax.set_title("PPO loss")
-    ax.set_xlabel("iteration")
-    ax.grid(alpha=0.3)
-
-    ax = axes[1][1]
-    ax.plot(iterations, [r["steps"] for r in history],
-            color="#7f7f7f", alpha=0.5, linewidth=0.8)
-    ax.plot(iterations, smooth([r["steps"] for r in history], 20),
-            color="#7f7f7f", linewidth=2)
-    ax.set_title("Steps per iteration")
-    ax.set_xlabel("iteration")
-    ax.grid(alpha=0.3)
+    for axis in flat[len(available):]:
+        axis.axis("off")
 
     figure.tight_layout()
-    path = out / "training-state-policy.png"
-    figure.savefig(path, dpi=130)
-    plt.close(figure)
-    return path
-
-
-def plot_pixel(history: list[dict], out: Path) -> Path:
-    """Win rate, entropy, loss and the auxiliary state-prediction loss."""
-    iterations = [row["iteration"] for row in history]
-    figure, axes = plt.subplots(2, 2, figsize=(11, 7))
-    figure.suptitle("Pixel policy — PPO self-play (150 iterations)", fontsize=13)
-
-    ax = axes[0][0]
-    ax.plot(iterations, [r["win_rate"] * 100 for r in history],
-            color=COLOURS["win_rate"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, [v * 100 for v in smooth([r["win_rate"] for r in history])],
-            color=COLOURS["win_rate"], linewidth=2, label="overall")
-    ax.plot(iterations, [r["hard_win_rate"] * 100 for r in history],
-            color=COLOURS["hard_win_rate"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, [v * 100 for v in smooth([r["hard_win_rate"] for r in history])],
-            color=COLOURS["hard_win_rate"], linewidth=2, label="worst archetype")
-    ax.set_title("Win rate")
-    ax.set_ylabel("%")
-    ax.set_ylim(-2, 102)
-    ax.legend(loc="lower right", fontsize=8)
-    ax.grid(alpha=0.3)
-
-    ax = axes[0][1]
-    ax.plot(iterations, [r["entropy"] for r in history],
-            color=COLOURS["entropy"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, smooth([r["entropy"] for r in history]),
-            color=COLOURS["entropy"], linewidth=2)
-    ax.axhline(2.7726, color="grey", linestyle="--", linewidth=1,
-               label="uniform (ln 16)")
-    ax.set_title("Policy entropy")
-    ax.set_ylabel("nats")
-    ax.legend(fontsize=8)
-    ax.grid(alpha=0.3)
-
-    ax = axes[1][0]
-    ax.plot(iterations, [r["loss"] for r in history],
-            color=COLOURS["loss"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, smooth([r["loss"] for r in history]),
-            color=COLOURS["loss"], linewidth=2)
-    ax.axhline(0, color="grey", linewidth=0.8)
-    ax.set_title("PPO loss")
-    ax.set_xlabel("iteration")
-    ax.grid(alpha=0.3)
-
-    ax = axes[1][1]
-    ax.plot(iterations, [r["aux"] for r in history],
-            color=COLOURS["aux"], alpha=0.3, linewidth=0.8)
-    ax.plot(iterations, smooth([r["aux"] for r in history]),
-            color=COLOURS["aux"], linewidth=2)
-    ax.set_title("Auxiliary state-prediction loss")
-    ax.set_xlabel("iteration")
-    ax.grid(alpha=0.3)
-
-    figure.tight_layout()
-    path = out / "training-pixel-policy.png"
+    path = out / name
     figure.savefig(path, dpi=130)
     plt.close(figure)
     return path
@@ -182,10 +132,16 @@ def main() -> int:
     written = []
     state = load(models / "policy.json")
     if state:
-        written.append(plot_policy(state, out))
+        written.append(
+            plot_history(state, "State policy -- PPO self-play", out,
+                         "training-state-policy.png")
+        )
     pixel = load(models / "pixel-policy.json")
     if pixel:
-        written.append(plot_pixel(pixel, out))
+        written.append(
+            plot_history(pixel, "Pixel policy -- PPO self-play", out,
+                         "training-pixel-policy.png")
+        )
 
     for path in written:
         print(f"wrote {path}")
