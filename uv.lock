@@ -784,6 +784,18 @@ wheels = [
 ]
 
 [[package]]
+name = "pybevy"
+version = "0.3.0rc1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/be/cf/68a0d4d8177341de558fb5c81a65d1ea930993beddbbc5baa7225a3a6e67/pybevy-0.3.0rc1.tar.gz", hash = "sha256:19ae1be48c4b2203a89b9059ac646bc6532ab9f39f318cce06252a90d7da8e90", size = 2142195, upload-time = "2026-09-20T13:27:27.705Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/d9/5ef564317818b2a9dfef7f04959506a7c86f2a47da5c1609e96c994d9f02/pybevy-0.3.0rc1-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:ff277a797a3ace96b5b30e7562853685a7a564355ff22e77adbb6ff660b3c8e6", size = 36638853, upload-time = "2026-09-20T13:27:16.748Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/83/a83f44627e0e98cdf8db5e802c8045c252685700cd663b36a6bac2cd45d3/pybevy-0.3.0rc1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:e6e5ca6b2d42ea213a36409bccce4df16bb3e40be89de9f335e92a892bda2333", size = 34738775, upload-time = "2026-09-20T13:27:19.845Z" },
+    { url = "https://files.pythonhosted.org/packages/90/f8/956708d0f1e836ea49faab944b43dea9937f9b74a21f1564b83834f7e266/pybevy-0.3.0rc1-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:a7cea787ef35c75ef60edb36efdcd381a2d7c1848f2f7fad8738cc279e296d76", size = 38149748, upload-time = "2026-09-20T13:27:22.498Z" },
+    { url = "https://files.pythonhosted.org/packages/12/26/107ef8065a4488ce40eab068500c1d5f5fc919473cab5699aaa4f95d747c/pybevy-0.3.0rc1-cp314-cp314-win_amd64.whl", hash = "sha256:81a7b6fd5f0df90a0c985131de96cc097b59e2439d476cabea7d46922645d897", size = 39616541, upload-time = "2026-09-20T13:27:25.4Z" },
+]
+
+[[package]]
 name = "pygame-ce"
 version = "2.5.8"
 source = { registry = "https://pypi.org/simple" }
@@ -889,6 +901,9 @@ ai = [
     { name = "numpy" },
     { name = "torch" },
 ]
+bevy = [
+    { name = "pybevy" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -903,10 +918,11 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.22.0" },
     { name = "numpy", marker = "extra == 'ai'", specifier = ">=2.0" },
     { name = "polars", specifier = ">=2.1.0" },
+    { name = "pybevy", marker = "extra == 'bevy'", specifier = "==0.3.0rc1" },
     { name = "pygame-ce", specifier = ">=2.5.8" },
     { name = "torch", marker = "extra == 'ai'", specifier = ">=2.9" },
 ]
-provides-extras = ["ai"]
+provides-extras = ["ai", "bevy"]
 
 [package.metadata.requires-dev]
 dev = [

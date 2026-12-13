@@ -3,18 +3,19 @@
 Ryu vs Ken is split into four layers that only depend downwards:
 
 ```
-        ┌─────────────────────────────────────────────┐
+        ┌──────────────────────────────────────────────┐
         │  game/  scenes · match · fighter · render    │  gameplay + presentation
-        ├─────────────────────────────────────────────┤
+        ├──────────────────────────────────────────────┤
         │  controllers/  keyboard · cpu                │  produces InputFrames
-        ├─────────────────────────────────────────────┤
+        ├──────────────────────────────────────────────┤
         │  core/  fixed · input · command · FSM · ...  │  engine-independent rules
-        ├─────────────────────────────────────────────┤
-        │  engine/  Engine ABC · pygame · headless     │  window, timing, drawing,
-        │                                              │  audio, resources
-        ├─────────────────────────────────────────────┤
+        ├──────────────────────────────────────────────┤
+        │  engine/  ABC · pygame · bevy · headless     │  window, timing, drawing, audio,
+        ├──────────────────────────────────────────────┤
+        │                                              │  resources
+        ├──────────────────────────────────────────────┤
         │  collision/  hull · SAT · GJK · CCD          │  geometry
-        └─────────────────────────────────────────────┘
+        └──────────────────────────────────────────────┘
 ```
 
 `network/` wraps the game (sessions call `Match.step` on the host), and `tools/`
@@ -22,7 +23,8 @@ is author-time only.
 
 ## Why it is engine-independent
 
-`PygameEngine` is the only production module importing `pygame`. The boundary
+`PygameEngine` is the only production module importing `pygame` (and
+`BevyEngine` the only one importing `pybevy`). The boundary
 (`engine/base.py`) exposes:
 
 ```python
@@ -42,6 +44,29 @@ Everything crossing it is plain data: asset-id strings, integer rectangles,
 SDL event leaves an engine. `HeadlessEngine` implements the same interface for
 tests, CI and the CPU-only smoke run, so the entire game (minus pixels and
 sound) is testable without a display.
+
+Two backends ship, selected with `--engine pygame|bevy`:
+
+* `PygameEngine` — immediate mode. Draws into a 384×224 software back buffer,
+  scales it with `fit_rect` (integer scaling where possible) and presents once
+  per frame. `GameLoop` drives it with a while-loop.
+* `BevyEngine` — retained mode over Bevy 0.19 via `pybevy` 0.3.0rc1. The same
+  immediate-mode calls are bridged to `Sprite` entities: each frame despawns the
+  previous frame's entities and respawns from the recorded calls, so both
+  backends render from identical gameplay code. An `AutoMin` orthographic
+  camera maps the 384×224 top-left-origin canvas onto the window (pixel art uses
+  nearest filtering), and `draw_rect(width>0)` becomes four filled bars.
+
+Bevy/winit owns the platform event loop on the main thread, so an engine can
+declare `hosts_loop = True` and implement `run_host(frame)`; `App.run` then hands
+it a per-frame callback (`App._host_frame`: fixed-step advance + render) instead
+of running `GameLoop.run`, which would compete with winit. Bevy's `Time` delta
+replaces the engine clock, and quitting writes `AppExit`.
+
+The Bevy backend deliberately inherits the no-op audio defaults: Bevy's decoder
+handles wav/ogg while this project streams mp3 music, and an unsupported
+container panics the playback thread. The wav cues can be wired through
+`AudioPlayer`/`AudioSource` later without touching gameplay code.
 
 The simulation contracts are also small:
 
@@ -337,6 +362,7 @@ an oversized message is refused at encode time.
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, keyboard fireball bindings, CPU fight through the fight scene, host/client scene sync with snapshots |
 | `tests/test_engine.py` | letterbox fit math (aspect ratio, bars, small windows), bitmap-font metrics and headless draw recording |
+| `tests/test_bevy_engine.py` | Bevy logical-key coverage and the hosted-loop hand-off (`hosts_loop`, one tick + one render per hosted frame, quit) |
 | `tests/test_audio.py` | cue loading, idempotent music switching, round-call order, win/lose phrases, volume settings, phase/announcer/voice cues, scene music wiring |
 
 `tools/network_smoke.py` complements the in-memory tests with real multicast

@@ -39,6 +39,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--scale", type=int, default=WINDOW_SCALE, help="window scale")
     parser.add_argument(
+        "--engine",
+        choices=("pygame", "bevy"),
+        default="pygame",
+        help="window/render backend (bevy needs the optional 'bevy' extra: "
+        "pybevy==0.3.0rc1)",
+    )
+    parser.add_argument(
         "--debug", action="store_true", help="start with collision boxes"
     )
     parser.add_argument(
@@ -109,9 +116,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.headless:
         return run_headless(args)
 
-    from street_fighter_ii.engine.pygame_engine import PygameEngine
+    if args.engine == "bevy":
+        try:
+            from street_fighter_ii.engine.bevy_engine import BevyEngine
+        except ImportError as exc:  # pybevy is an optional extra
+            raise SystemExit(
+                "The Bevy engine needs pybevy 0.3.0rc1. Install it with "
+                "`uv pip install 'pybevy==0.3.0rc1'` or via the 'bevy' extra "
+                "(`pip install 'street-fighter-ii[bevy]'`)."
+            ) from exc
+        engine = BevyEngine()
+    else:
+        from street_fighter_ii.engine.pygame_engine import PygameEngine
 
-    engine = PygameEngine()
+        engine = PygameEngine()
     engine.open(TITLE, LOGICAL_WIDTH, LOGICAL_HEIGHT, args.scale)
     services = Services.instance()
     services.provide_engine(engine)

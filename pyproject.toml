@@ -20,6 +20,10 @@ ai = [
     "numpy>=2.0",
     "torch>=2.9",
 ]
+# Alternative Bevy (Rust) rendering backend, selected with --engine bevy.
+bevy = [
+    "pybevy==0.3.0rc1",
+]
 
 [project.scripts]
 street-fighter-ii = "street_fighter_ii:main"
