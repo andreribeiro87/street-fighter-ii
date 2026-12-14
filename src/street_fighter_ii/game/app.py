@@ -85,9 +85,6 @@ def observe(match: Match, index: int) -> Observation:
 class MatchDriver(Protocol):
     """Something that advances a match: local controllers or a network session."""
 
-    @property
-    def simulates(self) -> bool: ...
-
     def advance(self, match: Match) -> None: ...
 
     def status(self) -> str: ...
@@ -98,7 +95,6 @@ class MatchDriver(Protocol):
 class LocalDriver:
     """Keyboard (and optionally CPU) controllers for an offline match."""
 
-    simulates = True
 
     def __init__(self, first: Controller, second: Controller) -> None:
         self.controllers = (first, second)

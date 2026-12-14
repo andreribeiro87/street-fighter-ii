@@ -101,5 +101,3 @@ class AnimationPlayer:
     def frame(self) -> SpriteFrame:
         return self.animation.frame_for_elapsed(self.elapsed)
 
-    def finished(self) -> bool:
-        return not self.animation.loop and self.elapsed >= self.animation.duration

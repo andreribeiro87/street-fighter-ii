@@ -47,9 +47,6 @@ class HeadlessEngine(Engine):
         self.records.extend(self._current)
         self._current.clear()
 
-    def queue_event(self, event: InputEvent) -> None:
-        self._events.append(event)
-
     def poll_events(self) -> Sequence[InputEvent]:
         events = tuple(self._events)
         self._events.clear()

@@ -42,11 +42,6 @@ PLAYER_KEYS: dict[int, dict[str, Button]] = {
     },
 }
 
-KEY_LABELS = {
-    0: ("WASD", "Z X C", "V B N"),
-    1: ("Setas", "J K L", "U I O"),
-}
-
 #: In a one-player match either keyboard layout can drive the human fighter.
 SOLO_KEYS: dict[str, Button] = {
     **PLAYER_KEYS[0],
@@ -82,14 +77,6 @@ class Observation:
     @property
     def opponent_airborne(self) -> bool:
         return self.opponent.height > 0
-
-    @property
-    def opponent_approaching(self) -> bool:
-        return (
-            self.opponent.x < self.own.x
-            if self.opponent.facing > 0
-            else self.opponent.x > self.own.x
-        )
 
 
 class Controller(Protocol):

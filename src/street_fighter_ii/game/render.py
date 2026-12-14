@@ -22,8 +22,6 @@ from street_fighter_ii.game.rules import (
 WHITE = (240, 240, 240)
 YELLOW = (255, 222, 60)
 RED = (214, 48, 48)
-BLUE = (70, 130, 240)
-GREEN = (90, 220, 120)
 DARK = (18, 18, 24)
 
 DEBUG_COLOURS = {

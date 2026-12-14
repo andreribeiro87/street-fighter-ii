@@ -25,10 +25,6 @@ class MotionBuffer:
     def clear(self) -> None:
         self._directions.clear()
 
-    @property
-    def directions(self) -> tuple[int, ...]:
-        return tuple(self._directions)
-
     def matches(self, pattern: tuple[int, ...], max_gap: int = 14) -> bool:
         """True when ``pattern`` appears in order within the recent history.
 

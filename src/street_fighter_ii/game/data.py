@@ -91,10 +91,6 @@ class Animation:
             remaining -= ticks
         return self.frames[-1]
 
-    def frame_for_progress(self, fraction: float) -> SpriteFrame:
-        index = int(max(0.0, min(0.999, fraction)) * len(self.frames))
-        return self.frames[index]
-
 
 @dataclass(frozen=True, slots=True)
 class Character:

@@ -32,24 +32,13 @@ WALK_FORWARD_SPEED = 2.0  # pixels per tick
 WALK_BACKWARD_SPEED = 1.5
 GRAVITY = 0.55
 JUMP_VELOCITY = 11.0
-JUMP_FORWARD_SPEED = 3.0
-JUMP_BACKWARD_SPEED = 2.5
-AIR_CONTROL = 0.0  # classic SFII: no air control after takeoff
-PUSHBOX_WIDTH = 22
-PUSHBOX_HEIGHT = 96
-CROUCH_HEIGHT = 64
 
 # -- combat ------------------------------------------------------------------
 BLOCK_CHIP_DAMAGE = 2
 DIZZY_THRESHOLD = 120
-DIZZY_MAX_TICKS = 90
 HITSTOP_TICKS = 6
 THROW_RANGE = 40
 THROW_DAMAGE = 22
-KNOCKDOWN_TICKS = 46
-GETUP_TICKS = 28
-KO_FALL_TICKS = 60
-REGEN_HEALTH_ON_ROUND = True
 
 # -- network ----------------------------------------------------------------
 DEFAULT_MULTICAST_GROUP = "239.255.42.99"

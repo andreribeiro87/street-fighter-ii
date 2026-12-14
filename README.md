@@ -71,7 +71,7 @@ flowchart TB
     CTRL["controllers/ — keyboard, scripted CPU → InputFrame"]
     CORE["core/ — fixed-point, input, commands, FSM, observer"]
     ENG["engine/ — pygame · bevy · headless backends, game loop"]
-    COL["collision/ — hull, broad phase, GJK, SAT, swept SAT (CCD)"]
+    COL["collision/ — hull, broad phase, SAT, swept SAT (CCD)"]
     GAME --> CTRL --> CORE --> ENG
     GAME --> COL
     NET --> GAME
@@ -151,8 +151,7 @@ flowchart LR
     C --> R
 ```
 
-SAT is the authoritative overlap test; GJK distance is used for range checks
-and debug output. CCD matters for fast movers: the mini fireball covers
+SAT is the authoritative overlap test. CCD matters for fast movers: the mini fireball covers
 48 px/tick, so it can sit on opposite sides of a hurtbox at consecutive
 ticks with no end-of-tick overlap — the sweep over the tick's translation is
 the only thing that reports the hit.
@@ -200,7 +199,7 @@ uv run street-fighter-ii --interface 192.168.1.10   # run on both machines
 src/street_fighter_ii/
   core/         fixed-point, InputFrame, commands, FSM, observer/EventBus, Services
   engine/       Engine interface + pygame / bevy / headless backends + fixed-step loop
-  collision/    hull, broad phase, GJK, SAT, swept SAT (CCD), collision world
+  collision/    hull, broad phase, SAT, swept SAT (CCD), collision world
   controllers/  keyboard + scripted CPU (both emit InputFrames)
   game/         app/scenes, assets, audio, moves, fighter FSM, match rules, rendering
   network/      typed wire protocol, multicast transport, discovery, host/client sessions, lobby

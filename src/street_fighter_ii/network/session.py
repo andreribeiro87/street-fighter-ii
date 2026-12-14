@@ -211,10 +211,6 @@ class HostSession(SessionBase):
         ]:
             del self.remote_inputs[stale]
 
-    @property
-    def simulates(self) -> bool:
-        return True
-
     def close(self) -> None:
         try:
             self._send(protocol.Leave(reason="host left"))
@@ -335,10 +331,6 @@ class ClientSession(SessionBase):
             match.advance_animations()
         if match.phase is Phase.MATCH_OVER:
             self.running = False
-
-    @property
-    def simulates(self) -> bool:
-        return False
 
     def close(self) -> None:
         try:

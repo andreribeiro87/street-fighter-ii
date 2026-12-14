@@ -24,7 +24,6 @@ class Services:
     def __init__(self) -> None:
         self._engine: Engine | None = None
         self._assets: Any = None
-        self._config: Any = None
 
     # -- singleton lifecycle -------------------------------------------------
     @classmethod
@@ -59,14 +58,6 @@ class Services:
             raise LookupError("no asset catalogue registered in Services")
         return self._assets
 
-    def provide_config(self, config: Any) -> None:
-        self._config = config
-
-    @property
-    def config(self) -> Any:
-        return self._config
-
     def clear(self) -> None:
         self._engine = None
         self._assets = None
-        self._config = None

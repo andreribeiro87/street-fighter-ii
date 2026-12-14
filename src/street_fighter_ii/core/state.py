@@ -46,10 +46,6 @@ class StateMachine(Generic[OwnerT]):
     def current(self) -> State[OwnerT]:
         return self._states[self.current_name]
 
-    @property
-    def elapsed_owner(self) -> None:  # pragma: no cover - documentation only
-        return None
-
     def allows(self, target: str) -> bool:
         if target not in self._states:
             return False

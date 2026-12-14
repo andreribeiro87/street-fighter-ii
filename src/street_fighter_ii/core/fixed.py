@@ -9,7 +9,6 @@ from __future__ import annotations
 
 SUBPIXEL_BITS = 8
 SUBPIXEL = 1 << SUBPIXEL_BITS
-HALF_SUBPIXEL = SUBPIXEL >> 1
 
 
 def to_units(pixels: float) -> int:

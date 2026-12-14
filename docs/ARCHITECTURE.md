@@ -14,7 +14,7 @@ Ryu vs Ken is split into four layers that only depend downwards:
         ├──────────────────────────────────────────────┤
         │                                              │  resources
         ├──────────────────────────────────────────────┤
-        │  collision/  hull · SAT · GJK · CCD          │  geometry
+        │  collision/  hull · SAT · CCD               │  geometry
         └──────────────────────────────────────────────┘
 ```
 
@@ -200,9 +200,6 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
 * **SAT** — minimum-overlap axis over both polygons' normals, normal oriented
   from A to B, contact point via support. Touching counts as contact with zero
   penetration; containment is handled because every axis is tested.
-* **GJK** — bounded-iteration distance with a simplex closest-point routine,
-  barycentric witness points and a convergence flag. Used for range admission
-  and debug; a non-converged result is reported, never treated as a miss.
 * **CCD** — swept SAT intersects the per-axis overlap intervals over the tick's
   relative translation and returns the earliest time of impact. A shape change
   between ticks is covered by testing the new pose immediately.
@@ -210,8 +207,7 @@ Match phases: `countdown → fighting → round_over → (next round | match_ove
   end-of-tick pose can be clear of the body, so the swept pair is the only
   thing that reports the hit.
 
-The test suite cross-checks GJK against an independent segment-edge distance and
-the broad phase against brute-force pair enumeration.
+The test suite cross-checks the broad phase against brute-force pair enumeration.
 
 ## Input and specials
 
@@ -357,7 +353,7 @@ an oversized message is refused at encode time.
 | Suite | Covers |
 | --- | --- |
 | `tests/test_core.py` | input sanitising, edges, motion both facings, FSM guards, observer, commands |
-| `tests/test_collision.py` | hull, SAT, GJK vs reference, CCD (including a tiny fast projectile with no end-pose overlap), broad phase vs brute force, role filtering |
+| `tests/test_collision.py` | hull, SAT, CCD (including a tiny fast projectile with no end-pose overlap), broad phase vs brute force, role filtering |
 | `tests/test_gameplay.py` | countdown, damage, guard, fireballs (big and mini, including the swept hit), jump, KO/round flow, time-over, determinism, snapshot round-trip, CPU legality/reproducibility, asset metadata, high-attack and medium-kick hitbox heights and the crouch art |
 | `tests/test_network.py` | protocol framing/limits, discovery lifecycle, handshake, input delay, missing-input policy, snapshots, clock ping |
 | `tests/test_app.py` | menu flow, keyboard fireball bindings, CPU fight through the fight scene, host/client scene sync with snapshots |

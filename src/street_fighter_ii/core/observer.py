@@ -8,7 +8,7 @@ never feed back into combat decisions, which keeps gameplay deterministic.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 
 import msgspec
@@ -57,10 +57,6 @@ class EventBus:
             listener(event)
         for listener in tuple(self._listeners.get(event.kind, ())):
             listener(event)
-
-    def publish_all(self, events: Iterable[MatchEvent]) -> None:
-        for event in events:
-            self.publish(event)
 
     @property
     def history(self) -> list[MatchEvent]:

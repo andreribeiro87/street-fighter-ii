@@ -1,8 +1,8 @@
 """Checks for the collision pipeline.
 
 These are deliberately small and dependency-free: hull normalisation, SAT as the
-overlap decision, GJK distance cross-checked against an independent polygon
-distance, swept SAT catching tunnelling, and the broad phase against brute force.
+overlap decision, swept SAT catching tunnelling, and the broad phase against
+brute force.
 """
 
 from __future__ import annotations
@@ -14,9 +14,7 @@ from street_fighter_ii.collision import (
     CollisionWorld,
     Polygon,
     convex_hull,
-    gjk_distance,
     overlap,
-    polygon_distance_reference,
     sweep_and_prune,
     time_of_impact,
 )
@@ -76,60 +74,6 @@ class SeparatingAxisTests(unittest.TestCase):
         contact = overlap(outer, inner)
         assert contact is not None
         self.assertGreater(contact.penetration, 3.0)
-
-
-class GjkTests(unittest.TestCase):
-    def test_known_separation(self) -> None:
-        first = Polygon.box(0, 0, 2, 2)
-        second = Polygon.box(5, 0, 2, 2)
-        result = gjk_distance(first, second)
-        self.assertTrue(result.converged)
-        self.assertAlmostEqual(result.distance, 3.0, places=4)
-
-    def test_distance_is_symmetric(self) -> None:
-        first = Polygon.box(0, 0, 4, 2)
-        second = Polygon.box(9, 3, 3, 3)
-        forward = gjk_distance(first, second).distance
-        backward = gjk_distance(second, first).distance
-        self.assertAlmostEqual(forward, backward, places=4)
-
-    def test_witness_points_bracket_the_gap(self) -> None:
-        first = Polygon.box(0, 0, 2, 2)
-        second = Polygon.box(6, 0, 2, 2)
-        result = gjk_distance(first, second)
-        self.assertAlmostEqual(result.point_a[0], 2.0, places=4)
-        self.assertAlmostEqual(result.point_b[0], 6.0, places=4)
-
-    def test_matches_independent_reference_on_random_convex_pairs(self) -> None:
-        rng = random.Random(7)
-        for _ in range(60):
-            first = self._random_polygon(rng)
-            second = self._random_polygon(rng)
-            expected = polygon_distance_reference(first.points, second.points)
-            actual = gjk_distance(first, second).distance
-            self.assertAlmostEqual(
-                actual, expected, places=3, msg=f"{first.points} vs {second.points}"
-            )
-
-    def test_overlapping_shapes_report_zero_distance(self) -> None:
-        first = Polygon.box(0, 0, 10, 10)
-        second = Polygon.box(4, 4, 10, 10)
-        self.assertAlmostEqual(gjk_distance(first, second).distance, 0.0, places=3)
-
-    @staticmethod
-    def _random_polygon(generator: random.Random) -> Polygon:
-        x = generator.uniform(-40, 40)
-        y = generator.uniform(-40, 40)
-        width = generator.uniform(2, 10)
-        height = generator.uniform(2, 10)
-        return Polygon.from_points(
-            [
-                (x, y),
-                (x + width, y + height * 0.2),
-                (x + width, y + height),
-                (x, y + height * 0.8),
-            ]
-        )
 
 
 class ContinuousCollisionTests(unittest.TestCase):

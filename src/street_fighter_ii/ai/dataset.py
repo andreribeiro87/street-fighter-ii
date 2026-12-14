@@ -40,10 +40,6 @@ class TransitionCache:
     def __len__(self) -> int:
         return int(self.arrays["actions"].shape[0])
 
-    @property
-    def size_bytes(self) -> int:
-        return sum(array.nbytes for array in self.arrays.values())
-
 
 def _shard_digest(shards: list[Path]) -> str:
     """Stable fingerprint of the shard set, so the cache cannot go stale."""

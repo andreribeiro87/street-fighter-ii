@@ -38,17 +38,6 @@ KICK_BITS = Button.LK | Button.MK | Button.HK
 ATTACK_BITS = PUNCH_BITS | KICK_BITS | Button.FIREBALL
 ALL_BITS = 0x7FF
 
-#: Strength used when several attack buttons are pressed on the same tick.
-STRENGTH_ORDER = (
-    Button.LP,
-    Button.MP,
-    Button.HP,
-    Button.LK,
-    Button.MK,
-    Button.HK,
-)
-
-
 class InputFrame(msgspec.Struct, frozen=True):
     """One tick of controller state. Plain data, safe to encode for the wire."""
 
@@ -62,12 +51,6 @@ class InputFrame(msgspec.Struct, frozen=True):
 
     def released(self, previous: InputFrame, buttons: Button) -> bool:
         return bool(previous.mask & buttons) and not bool(self.mask & buttons)
-
-    def with_bits(self, buttons: Button) -> InputFrame:
-        return InputFrame(self.mask | int(buttons))
-
-    def without_bits(self, buttons: Button) -> InputFrame:
-        return InputFrame(self.mask & ~int(buttons))
 
 
 NEUTRAL_FRAME = InputFrame(0)

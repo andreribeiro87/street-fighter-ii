@@ -19,9 +19,6 @@ class Contact:
     penetration: float
     point: Point
 
-    def is_touching(self) -> bool:
-        return self.penetration <= EPSILON
-
 
 def _axes(first: Polygon, second: Polygon) -> tuple[Point, ...]:
     return first.normals + second.normals

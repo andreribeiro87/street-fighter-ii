@@ -61,10 +61,6 @@ class NetworkDriver:
         self._ping_timer = 0.0
         self._last_error = ""
 
-    @property
-    def simulates(self) -> bool:
-        return self.host is not None
-
     def advance(self, match: Match) -> None:
         if self.host is not None:
             local = self.controller.choose_input(
@@ -92,10 +88,6 @@ class NetworkDriver:
         if session.disconnected:
             return "connection lost — Esc to go back"
         return session.status
-
-    @property
-    def finished(self) -> bool:
-        return bool(self.client and self.client.disconnected)
 
     def close(self) -> None:
         if self.host is not None:

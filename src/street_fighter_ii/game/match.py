@@ -483,9 +483,6 @@ class Match:
     def alive_projectiles(self) -> list[Projectile]:
         return [projectile for projectile in self.projectiles if projectile.alive]
 
-    def fighter(self, index: int) -> Fighter:
-        return self.fighters[index]
-
     def advance_animations(self) -> None:
         """Advance sprite animation only (no combat, no movement).
 

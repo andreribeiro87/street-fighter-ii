@@ -159,12 +159,6 @@ class Fighter:
     def facing_right(self) -> bool:
         return self.facing >= 0
 
-    def facing_relative(self, button_side: str) -> int:
-        """+1 forward, -1 back for a pressed direction (LEFT/RIGHT)."""
-        if button_side == "forward":
-            return 1
-        return -1
-
     @property
     def holding_back(self) -> bool:
         back = Button.LEFT if self.facing_right else Button.RIGHT
@@ -446,21 +440,6 @@ class Fighter:
         return (
             self.motion.x / SUBPIXEL,
             GROUND_Y - self.motion.height / SUBPIXEL,
-        )
-
-    def local_to_world(self, shape: LocalShape) -> tuple[Point, ...]:
-        feet_x, feet_y = self._feet_pixels()
-        return tuple(
-            (feet_x + self.facing * local_x, feet_y - local_y)
-            for local_x, local_y in shape
-        )
-
-    def previous_local_to_world(self, shape: LocalShape) -> tuple[Point, ...]:
-        feet_x = self.previous_x / SUBPIXEL
-        feet_y = GROUND_Y - self.previous_height / SUBPIXEL
-        return tuple(
-            (feet_x + self.facing * local_x, feet_y - local_y)
-            for local_x, local_y in shape
         )
 
     def hurt_templates(self) -> tuple[LocalShape, ...]:
