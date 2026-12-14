@@ -292,6 +292,8 @@ def duel(controller, strategy, seed: int) -> tuple[bool, int, int, dict]:
         "walk_runs": [],
         "attack_initiations": 0,
         "far_attack_initiations": 0,
+        "far_projectile_initiations": 0,
+        "far_nonprojectile_initiations": 0,
         "far_fireball_initiations": 0,
         "fireball_initiations": 0,
         "jump_initiations": 0,
@@ -341,11 +343,16 @@ def duel(controller, strategy, seed: int) -> tuple[bool, int, int, dict]:
         now_attacking = ai.fsm.is_in("attack")
         if now_attacking and not was_attacking:
             move_id = ai.move.id if ai.move else ""
+            is_projectile = ai.move is not None and ai.move.projectile is not None
             behaviour["attack_initiations"] += 1
             if ai.airborne:
                 behaviour["jump_initiations"] += 1
             elif distance_px > ATTACK_RANGE_PX:
                 behaviour["far_attack_initiations"] += 1
+                if is_projectile:
+                    behaviour["far_projectile_initiations"] += 1
+                else:
+                    behaviour["far_nonprojectile_initiations"] += 1
             if move_id == "mini_hadouken":
                 behaviour["fireball_initiations"] += 1
                 if distance_px > ATTACK_RANGE_PX:
@@ -370,6 +377,12 @@ def _rates(behaviour: dict) -> dict:
         "walk_share": behaviour["walk_ticks"] / ticks,
         "holdback_share": behaviour["holdback_ticks"] / ticks,
         "far_attack_share": behaviour["far_attack_initiations"] / attacks if attacks else 0.0,
+        "far_nonprojectile_share": behaviour["far_nonprojectile_initiations"] / attacks
+        if attacks
+        else 0.0,
+        "far_projectile_share": behaviour["far_projectile_initiations"] / attacks
+        if attacks
+        else 0.0,
         "far_fireball_share": behaviour["far_fireball_initiations"] / attacks if attacks else 0.0,
         "fireball_share": behaviour["fireball_initiations"] / attacks if attacks else 0.0,
         "whiff_share": behaviour["whiffs"] / attacks if attacks else 0.0,

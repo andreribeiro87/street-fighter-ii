@@ -335,12 +335,22 @@ class TitleScene(MenuScene):
         engine.end_frame()
 
 
+#: AI model choices in Settings/title terms, mapped to config modes.
+AI_MODELS = (("State (MLP)", "model"), ("Pixel (CNN)", "pixels"))
+
+
 class SettingsScene(MenuScene):
-    """Audio volumes and AI difficulty, adjusted live; session-only."""
+    """Audio volumes, AI difficulty/model, adjusted live; session-only."""
 
     def __init__(self, app: App) -> None:
         super().__init__(app)
-        self.options = ["Music volume", "Sound effects", "AI difficulty", "Back"]
+        self.options = [
+            "Music volume",
+            "Sound effects",
+            "AI difficulty",
+            "AI model",
+            "Back",
+        ]
 
     def enter(self) -> None:
         self.app.assets.audio.music("music.title")
@@ -372,18 +382,28 @@ class SettingsScene(MenuScene):
 
             step = 1 if delta > 0 else -1
             self.app.config.difficulty = cycle(self.app.config.difficulty, step)
+        elif self.index == 3:
+            modes = [mode for _, mode in AI_MODELS]
+            current = self.app.config.mode if self.app.config.mode in modes else "model"
+            step = 1 if delta > 0 else -1
+            self.app.config.mode = modes[(modes.index(current) + step) % len(modes)]
 
     def activate(self, index: int) -> None:
-        if index == 3:
+        if index == 4:
             self.app.set_scene(TitleScene(self.app))
 
     def render(self) -> None:
         engine = self.app.engine
         audio = self.app.assets.audio
+        model_label = next(
+            (label for label, mode in AI_MODELS if mode == self.app.config.mode),
+            "State (MLP)",
+        )
         values = (
             f"{round(audio.music_volume * 100)}%",
             f"{round(audio.sfx_volume * 100)}%",
             self.app.config.difficulty,
+            model_label,
             "",
         )
         engine.begin_frame()
@@ -396,20 +416,26 @@ class SettingsScene(MenuScene):
             color=YELLOW,
             align="center",
         )
-        engine.draw_rect((48, 84, LOGICAL_WIDTH - 96, 80), (12, 14, 22))
+        # Panel sized to the rows plus padding, so every option (and its
+        # value) sits inside the background instead of overflowing it.
+        row_h = 18
+        panel_top = 76
+        panel_h = len(self.options) * row_h + 16
+        engine.draw_rect((36, panel_top, LOGICAL_WIDTH - 72, panel_h), (12, 14, 22))
         for index, option in enumerate(self.options):
             selected = index == self.index
             prefix = "> " if selected else "  "
+            y = panel_top + 8 + index * row_h
             engine.draw_text(
                 prefix + option,
-                (96, 92 + index * 18),
+                (52, y),
                 size=8,
                 color=YELLOW if selected else WHITE,
             )
             if values[index]:
                 engine.draw_text(
                     values[index],
-                    (288, 92 + index * 18),
+                    (LOGICAL_WIDTH - 52, y),
                     size=8,
                     color=YELLOW if selected else WHITE,
                     align="right",

@@ -50,10 +50,11 @@ WIN_BONUS = 5.0
 #: Reward for closing the distance, per pixel closed / stage width.  The old
 #: term divided an already-normalised distance by 384 again, so closing the
 #: full start distance paid 0.00034 -- three orders of magnitude below one
-#: hit -- and the agent simply never walked.  At 0.5, walking in from the
-#: start distance pays ~0.22 total: real, but still less than one heavy hit
-#: (1.0), so approach is a means to hit, not the goal.
-APPROACH_REWARD = 0.5
+#: hit -- and the agent simply never walked.  At 0.8, walking in from the
+#: start distance pays ~0.35 total: real, but still less than one heavy hit
+#: (1.0), so approach is a means to hit, not the goal.  Raised from 0.5 for
+#: the near-only fine-tune ("get near as soon as possible").
+APPROACH_REWARD = 0.8
 
 #: Centre-to-centre distance (px) inside which a grounded attack can connect:
 #: longest hitbox reach (66px) plus both pushboxes (~20px each side).
@@ -63,12 +64,14 @@ ATTACK_RANGE_PX = 90
 #: from afar", so the far-attack penalty exempts airborne moves.
 JUMP_ACTIONS = frozenset({9, 10, 11, 12})
 
-#: Cost of *starting* a grounded attack beyond ATTACK_RANGE_PX.  A landed mini
-#: fireball still nets positive (0.375 - 0.30), but spamming from range while
-#: retreating no longer beats walking in and hitting for 1.0.  Probe pass 1
-#: kept far attacks at 54-99% with 0.30 (now 0.80: a far fireball that lands
-#: nets -0.425, so firing from range never pays; only walk-in hits do).
-FAR_ATTACK_PENALTY = 0.80
+#: Cost of *starting* a grounded non-projectile attack beyond
+#: ATTACK_RANGE_PX: normals only land near, so swinging from afar is a whiff
+#: tax.  Projectile moves (mini/full Hadouken, detected from the actual move
+#: via ``move.projectile``) are exempt -- from far away the model may shoot
+#: or advance, but not punch air.  Jump-initiated attacks stay exempt (they
+#: are how a player crosses space).  Raised to 1.20 for the near-only
+#: fine-tune so a far whiff outweighs a landed mini-hit (0.375).
+FAR_ATTACK_PENALTY = 1.20
 
 #: Cost of a finished move that dealt zero damage, at any range.  This is
 #: what teaches "don't throw fireballs at a croucher": the mini fireball at
@@ -343,8 +346,11 @@ class DuelEnv:
         if attacking and not self._move_active:
             self._move_active = True
             self._move_dealt = dealt
+            move = me.move
+            is_projectile = move is not None and move.projectile is not None
             if (
                 not me.airborne
+                and not is_projectile
                 and action not in JUMP_ACTIONS
                 and distance_px > ATTACK_RANGE_PX
             ):

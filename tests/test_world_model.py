@@ -456,3 +456,31 @@ class RewardBalanceTestCase(unittest.TestCase):
         self.assertGreater(WHIFF_PENALTY, 0)
         self.assertLess(FAR_ATTACK_PENALTY, WIN_BONUS)
         self.assertLess(WHIFF_PENALTY, WIN_BONUS)
+
+    def test_far_penalty_exempts_projectile_moves_only(self) -> None:
+        """Near-only rule: far normals are charged, Hadoukens are not.
+
+        Drives DuelEnv from the start distance (>90px): a delegated normal
+        (forward+hp, action 5) must incur FAR_ATTACK_PENALTY on initiation,
+        while the fireball action (16, mini_hadouken) must not.
+        """
+        from street_fighter_ii.ai.actions import to_mask
+        from street_fighter_ii.ai.env import DuelEnv, FAR_ATTACK_PENALTY
+
+        def total_for(action: int) -> float:
+            env = DuelEnv(seed=3, opponent=lambda match: InputFrame(0), player=0)
+            match = env.match
+            assert match is not None
+            for _ in range(400):
+                if match.phase is Phase.FIGHTING:
+                    break
+                match.step(InputFrame(0), InputFrame(0))
+                env.source.advance(match)
+            # One decision (ACTION_REPEAT ticks); attack initiates on tick 1.
+            return env.step(action).reward
+
+        normal_total = total_for(5)  # forward+hp: grounded normal, far whiff
+        fireball_total = total_for(16)  # mini_hadouken via F/H
+        # The normal pays the far tax; the projectile does not (difference
+        # approximates the penalty, modulo approach/damage terms).
+        self.assertLess(normal_total, fireball_total - FAR_ATTACK_PENALTY * 0.5)
