@@ -11,11 +11,10 @@ the 16.6 ms frame budget.
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 import torch
-
-import random
 
 from street_fighter_ii.ai.actions import mirror_mask, to_frame
 from street_fighter_ii.ai.difficulty import get as difficulty_level

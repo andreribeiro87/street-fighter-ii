@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from multiprocessing import Pool
+from multiprocessing.pool import Pool
 
+import numpy as np
 import torch
 
 from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_frame
@@ -81,12 +82,14 @@ def _init_worker(config_dict: dict, state_dict: dict) -> None:
 def _make_opponent(kind: str, seed: int, player: int = 1):
     if kind == "self":
         policy = _WORKER_POLICY
-        history: list[list[float]] = []
+        assert policy is not None
+        history: list[np.ndarray] = []
         grabber = None
-        held: dict = {"frame": None, "left": 0}
+        held_frame: InputFrame | None = None
+        held_left = 0
 
         def opponent(match):
-            nonlocal grabber
+            nonlocal grabber, held_frame, held_left
             if grabber is None:
                 from street_fighter_ii.ai.pixels import FrameGrabber
 
@@ -95,17 +98,17 @@ def _make_opponent(kind: str, seed: int, player: int = 1):
             if len(history) > STACK:
                 del history[0]
             if match.phase.value != "fighting":
-                held["frame"] = None
-                held["left"] = 0
+                held_frame = None
+                held_left = 0
                 return InputFrame(0)
-            if held["frame"] is not None and held["left"] > 0:
-                held["left"] -= 1
-                return held["frame"]
+            if held_frame is not None and held_left > 0:
+                held_left -= 1
+                return held_frame
             frame = to_frame(policy.act(stack_frames(history), greedy=True))
             if player == 1:
                 frame = InputFrame(mirror_mask(frame.mask))
-            held["frame"] = frame
-            held["left"] = ACTION_REPEAT - 1
+            held_frame = frame
+            held_left = ACTION_REPEAT - 1
             return frame
 
         return opponent
@@ -133,10 +136,12 @@ def play_episode(task: tuple[str, int, int, int]) -> PixelEpisode:
 
     done = False
     won = False
+    policy = _WORKER_POLICY
+    assert policy is not None
     try:
         while not done:
             with torch.no_grad():
-                logits, _ = _WORKER_POLICY(to_tensor(observation))
+                logits, _ = policy(to_tensor(observation))
                 distribution = torch.distributions.Categorical(logits=logits)
                 action = distribution.sample()
                 log_prob = distribution.log_prob(action)
@@ -181,7 +186,7 @@ def make_pool(workers: int, policy: PixelPolicy) -> Pool:
     )
 
 
-def collect_parallel(pool: Pool, tasks: list[tuple[str, int, int]]) -> list[PixelEpisode]:
+def collect_parallel(pool: Pool, tasks: list[tuple[str, int, int, int]]) -> list[PixelEpisode]:
     return pool.map(play_episode, tasks, chunksize=1)
 
 
@@ -190,7 +195,7 @@ def make_tasks(
     mix: list[tuple[str, float]],
     seed0: int,
     rng: random.Random,
-) -> list[tuple[str, int, int]]:
+) -> list[tuple[str, int, int, int]]:
     kinds: list[str] = []
     for kind, share in mix:
         kinds.extend([kind] * max(1, round(share * episodes)))

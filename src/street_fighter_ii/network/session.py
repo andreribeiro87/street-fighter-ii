@@ -27,7 +27,7 @@ from street_fighter_ii.game.rules import (
     SNAPSHOT_INTERVAL_TICKS,
 )
 from street_fighter_ii.network import protocol
-from street_fighter_ii.network.transport import MulticastTransport, TransportError
+from street_fighter_ii.network.transport import Transport, TransportError
 
 #: Lower sorts first when a poll returns several packets.
 _PRIORITY = {
@@ -46,7 +46,7 @@ _PRIORITY = {
 class SessionBase:
     def __init__(
         self,
-        transport: MulticastTransport,
+        transport: Transport,
         session_id: str,
         peer_id: str,
         name: str,
@@ -118,7 +118,7 @@ class HostSession(SessionBase):
 
     def __init__(
         self,
-        transport: MulticastTransport,
+        transport: Transport,
         match: Match,
         peer_id: str,
         name: str,
@@ -227,7 +227,7 @@ class ClientSession(SessionBase):
 
     def __init__(
         self,
-        transport: MulticastTransport,
+        transport: Transport,
         peer_id: str,
         name: str,
         session_id: str,
@@ -242,7 +242,7 @@ class ClientSession(SessionBase):
         self.first_snapshot_tick = 0
         self._applied_tick = -1
         self.input_delay = INPUT_DELAY_TICKS
-        self.pending_ping: dict[int, float] = {}
+        self.pending_ping: dict[float, int] = {}
         self.next_ping_sequence = 1
         self.last_pong_sequence = 0
         self.running = False

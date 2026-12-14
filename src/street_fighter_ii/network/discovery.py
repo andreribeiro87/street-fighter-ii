@@ -14,7 +14,7 @@ from pathlib import Path
 
 from street_fighter_ii.game.rules import DISCOVERY_INTERVAL, PEER_TIMEOUT
 from street_fighter_ii.network import protocol
-from street_fighter_ii.network.transport import MulticastTransport, TransportError
+from street_fighter_ii.network.transport import Transport, TransportError
 
 
 def rules_fingerprint() -> str:
@@ -45,7 +45,7 @@ class Peer:
 
 @dataclass
 class DiscoveryService:
-    transport: MulticastTransport
+    transport: Transport
     name: str
     fingerprint: str = field(default_factory=rules_fingerprint)
     role: str = "host"

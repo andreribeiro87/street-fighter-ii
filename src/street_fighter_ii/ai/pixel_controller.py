@@ -11,12 +11,11 @@ downscaled, and the last four frames go to the network.
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 import numpy as np
 import torch
-
-import random
 
 from street_fighter_ii.ai.actions import mirror_mask, to_frame
 from street_fighter_ii.ai.difficulty import get as difficulty_level

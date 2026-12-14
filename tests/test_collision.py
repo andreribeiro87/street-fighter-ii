@@ -101,10 +101,10 @@ class GjkTests(unittest.TestCase):
         self.assertAlmostEqual(result.point_b[0], 6.0, places=4)
 
     def test_matches_independent_reference_on_random_convex_pairs(self) -> None:
-        random.seed(7)
+        rng = random.Random(7)
         for _ in range(60):
-            first = self._random_polygon(random)
-            second = self._random_polygon(random)
+            first = self._random_polygon(rng)
+            second = self._random_polygon(rng)
             expected = polygon_distance_reference(first.points, second.points)
             actual = gjk_distance(first, second).distance
             self.assertAlmostEqual(

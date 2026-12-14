@@ -24,7 +24,7 @@ from street_fighter_ii.collision.world import (
     CollisionWorld,
 )
 from street_fighter_ii.core.fixed import SUBPIXEL
-from street_fighter_ii.core.input import NEUTRAL_FRAME, InputFrame
+from street_fighter_ii.core.input import NEUTRAL_FRAME, Button, InputFrame
 from street_fighter_ii.core.observer import EventBus, MatchEvent
 from street_fighter_ii.game.data import Character
 from street_fighter_ii.game.fighter import Fighter
@@ -444,7 +444,7 @@ class Match:
             id="hadouken",
             animation="hadouken",
             stance="stand",
-            button=0,
+            button=Button.LP,
             startup=0,
             active=1,
             recovery=0,

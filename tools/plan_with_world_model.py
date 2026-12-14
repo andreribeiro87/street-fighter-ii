@@ -120,6 +120,7 @@ def play_round(
     ticks = 0
     while match.phase is not Phase.MATCH_OVER and ticks < MAX_TICKS:
         if policy == "planner":
+            assert planner is not None
             first = planner.choose(match)
         elif policy == "random":
             first = InputFrame(rng.choice(LEGAL_MASKS))
@@ -143,7 +144,7 @@ def evaluate(
     planner: Planner | None,
     characters,
     seed0: int = 0,
-) -> dict[str, float]:
+) -> dict[str, str | int | float]:
     wins = 0
     health = 0
     ticks = 0
@@ -229,7 +230,9 @@ def main() -> int:
     planner_result = next((r for r in results if r["policy"] == "planner"), None)
     random_result = next((r for r in results if r["policy"] == "random"), None)
     if planner_result and random_result:
-        beats_random = planner_result["win_rate"] > random_result["win_rate"]
+        beats_random = float(planner_result["win_rate"]) > float(
+            random_result["win_rate"]
+        )
         print(
             f"planner {planner_result['win_rate']:.1%} vs random "
             f"{random_result['win_rate']:.1%} -> "

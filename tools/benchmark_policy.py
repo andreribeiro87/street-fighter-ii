@@ -21,6 +21,7 @@ import json
 import random
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -41,7 +42,7 @@ MAX_TICKS = 20_000
 class Mash:
     """A+D+Z+X pressed and released rapidly."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.t = 0
 
     def choose(self, obs) -> InputFrame:
@@ -54,7 +55,7 @@ class Mash:
 class MashWalk:
     """Mash while holding forward."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.t = 0
 
     def choose(self, obs) -> InputFrame:
@@ -98,7 +99,7 @@ class RandomBurst:
 class Turtle:
     """Hold back forever."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         pass
 
     def choose(self, obs) -> InputFrame:
@@ -111,7 +112,7 @@ class Turtle:
 class BlockPunish:
     """Block, then counter the moment the opponent is not attacking."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.cool = 0
 
     def choose(self, obs) -> InputFrame:
@@ -131,7 +132,7 @@ class BlockPunish:
 
 
 class ThrowSpam:
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         pass
 
     def choose(self, obs) -> InputFrame:
@@ -144,7 +145,7 @@ class ThrowSpam:
 
 
 class JumpIn:
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.cool = 0
 
     def choose(self, obs) -> InputFrame:
@@ -163,7 +164,7 @@ class JumpIn:
 class WalkBackFireball:
     """Zone: retreat and throw fireballs."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.sequence: list[int] = []
         self.cool = 0
 
@@ -187,7 +188,7 @@ class WalkBackFireball:
 class MiniSpam:
     """Dump F/H mini-fireballs constantly (the human-reported freeze case)."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.t = 0
 
     def choose(self, obs) -> InputFrame:
@@ -200,7 +201,7 @@ class MiniSpam:
 class MiniSpamWalkBack:
     """Walk back to space, then dump F/H (zoning version)."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         self.t = 0
 
     def choose(self, obs) -> InputFrame:
@@ -216,7 +217,7 @@ class MiniSpamWalkBack:
 class CrouchHold:
     """Hold DOWN forever (symptom-3 probe: fireballs pass over a croucher)."""
 
-    def __init__(self, seed: int = 0) -> None:
+    def __init__(self, _seed: int = 0) -> None:
         pass
 
     def choose(self, obs) -> InputFrame:
@@ -259,7 +260,7 @@ class _ArchetypeAdapter:
     def bind(self, match) -> None:
         self.match = match
 
-    def choose(self, obs) -> InputFrame:
+    def choose(self, _obs) -> InputFrame:
         return self.policy(self.match)
 
 
@@ -285,7 +286,7 @@ def duel(controller, strategy, seed: int) -> tuple[bool, int, int, dict]:
     ticks = 0
     dealt = taken = 0
     ai = match.fighters[1]
-    behaviour = {
+    behaviour: dict[str, Any] = {
         "fighting_ticks": 0,
         "walk_ticks": 0,
         "holdback_ticks": 0,
@@ -463,8 +464,9 @@ def main() -> int:
             match = Match(characters["ryu"], characters["ken"], seed=seed)
             controller = make_controller(match)
             won, d, t, behaviour = duel(controller, Strategy(seed), seed)
-            if hasattr(controller, "close"):
-                controller.close()
+            close = getattr(controller, "close", None)
+            if close is not None:
+                close()
             wins += won
             dealt += d
             taken += t

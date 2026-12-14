@@ -67,6 +67,9 @@ class _Counter(State["FakeOwner"]):
     def enter(self, owner: FakeOwner) -> None:
         owner.entered.append(self.name)
 
+    def update(self, _owner: FakeOwner) -> str | None:
+        return None
+
     def exit(self, owner: FakeOwner) -> None:
         owner.exited.append(self.name)
 
@@ -123,8 +126,11 @@ class CommandTests(unittest.TestCase):
         for direction in range(4):
             buffer.push(MoveCommand(direction))
         self.assertEqual(len(buffer), 2)
-        self.assertEqual(buffer.pop().direction, 2)
-        self.assertEqual(buffer.pop().direction, 3)
+        second = buffer.pop()
+        third = buffer.pop()
+        assert isinstance(second, MoveCommand) and isinstance(third, MoveCommand)
+        self.assertEqual(second.direction, 2)
+        self.assertEqual(third.direction, 3)
         self.assertIsNone(buffer.pop())
 
 

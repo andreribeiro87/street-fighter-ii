@@ -29,6 +29,10 @@ import pygame
 SAMPLE = 8
 
 
+def _rgb(colour: pygame.Color) -> tuple[int, int, int]:
+    return (colour[0], colour[1], colour[2])
+
+
 def _differs(
     color: tuple[int, int, int], background: tuple[int, int, int], threshold: int
 ) -> bool:
@@ -48,7 +52,7 @@ def _row_profiles(
     everything = []
     for y in range(height):
         values = [
-            _differs(sampled.get_at((x, y))[:3], background, threshold)
+            _differs(_rgb(sampled.get_at((x, y))), background, threshold)
             for x in range(SAMPLE)
         ]
         anything.append(any(values))
@@ -63,7 +67,7 @@ def _column_profile(
     sampled = pygame.transform.smoothscale(surface, (width, SAMPLE))
     return [
         any(
-            _differs(sampled.get_at((x, y))[:3], background, threshold)
+            _differs(_rgb(sampled.get_at((x, y))), background, threshold)
             for y in range(SAMPLE)
         )
         for x in range(width)
@@ -184,7 +188,7 @@ def main() -> None:
     pygame.init()
     pygame.display.set_mode((1, 1))
     sheet = pygame.image.load(str(args.sheet))
-    background = sheet.get_at((0, 0))[:3]
+    background = _rgb(sheet.get_at((0, 0)))
     anything, everything = _row_profiles(sheet, background, args.threshold)
     bands = bands_of(anything, everything)
 

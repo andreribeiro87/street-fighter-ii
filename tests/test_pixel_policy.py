@@ -8,8 +8,25 @@ state head.  The rendering tests need pygame and skip cleanly without it.
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 from street_fighter_ii.ai.actions import N_ACTIONS
+
+# Bound unconditionally so type checkers see past the skip guard below; the
+# tests only run when HAS_TORCH.
+np: Any = None
+torch: Any = None
+PixelPolicy: Any = None
+PixelPolicyConfig: Any = None
+PixelPolicyWithState: Any = None
+CHANNELS: Any = None
+FRAME_SIZE: Any = None
+HEIGHT: Any = None
+OBS_SIZE: Any = None
+STACK: Any = None
+WIDTH: Any = None
+stack_frames: Any = None
+to_tensor: Any = None
 
 try:
     import numpy as np

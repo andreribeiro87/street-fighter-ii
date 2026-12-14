@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 from street_fighter_ii.engine.base import InputEvent
 from street_fighter_ii.engine.headless import HeadlessEngine
@@ -22,7 +23,7 @@ from street_fighter_ii.game.app import (
 from street_fighter_ii.game.assets import AssetCatalogue
 from street_fighter_ii.game.audio import MOVE_VOICES, AudioDirector, MatchAudio
 from street_fighter_ii.game.data import load_characters
-from street_fighter_ii.game.match import Phase
+from street_fighter_ii.game.match import Match, Phase
 from street_fighter_ii.game.rules import (
     COUNTDOWN_TICKS,
     LOGICAL_HEIGHT,
@@ -58,14 +59,17 @@ def _match(
     wins: tuple[int, int] = (0, 0),
     round_winner: int = -1,
     round_number: int = 1,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        phase=phase,
-        fighters=fighters or [_fighter(key="ryu"), _fighter(key="ken")],
-        wins=list(wins),
-        rounds_to_win=2,
-        round_winner=round_winner,
-        round_number=round_number,
+) -> Match:
+    return cast(
+        "Match",
+        SimpleNamespace(
+            phase=phase,
+            fighters=fighters or [_fighter(key="ryu"), _fighter(key="ken")],
+            wins=list(wins),
+            rounds_to_win=2,
+            round_winner=round_winner,
+            round_number=round_number,
+        ),
     )
 
 

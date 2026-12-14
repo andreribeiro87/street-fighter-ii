@@ -73,11 +73,9 @@ def pick_opponent_kind(rng: torch.Generator) -> str:
 
 def collect(
     pool,
-    policy: Policy,
     episodes: int,
     device: torch.device,
     seed0: int,
-    workers: int,
 ) -> dict:
     """Play episodes in parallel and stack the transitions."""
     import random as _random
@@ -87,7 +85,7 @@ def collect(
     tasks = make_tasks(episodes, OPPONENT_MIX, seed0, _random.Random(seed0))
     results = collect_parallel(pool, tasks)
 
-    observations: list[torch.Tensor] = []
+    observations: list[list[float]] = []
     actions: list[int] = []
     rewards: list[float] = []
     dones: list[bool] = []
@@ -218,11 +216,9 @@ def main() -> int:
         try:
             batch = collect(
                 pool,
-                policy,
                 args.episodes,
                 device,
                 seed0=args.seed + iteration * 1000,
-                workers=args.workers,
             )
         finally:
             pool.close()
@@ -275,7 +271,7 @@ def main() -> int:
             for kind in episodes_by_kind
             if episodes_by_kind[kind] and kind != "self"
         }
-        worst_kind = min(rates, key=rates.get) if rates else "-"
+        worst_kind = min(rates, key=lambda kind: rates[kind]) if rates else "-"
         hard_win_rate = rates[worst_kind] if rates else 0.0
         total_wins = sum(wins_by_kind.values())
         total_episodes = sum(episodes_by_kind.values())

@@ -9,6 +9,7 @@ a machine without the deep-learning stack.
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 from street_fighter_ii.ai.actions import (
     ACTION_REPEAT,
@@ -35,6 +36,12 @@ from street_fighter_ii.core.input import Button, InputFrame, sanitize_mask
 from street_fighter_ii.game.app import observe
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
+
+# Bound unconditionally so type checkers see past the skip guard below; the
+# tests only run when HAS_TORCH.
+torch: Any = None
+ModelConfig: Any = None
+WorldModel: Any = None
 
 try:  # pragma: no cover - exercised by whichever branch the machine supports
     import torch
@@ -370,7 +377,7 @@ class EnvSemanticsTestCase(unittest.TestCase):
     def _fighting_env(self, player: int):
         from street_fighter_ii.ai.env import DuelEnv
 
-        env = DuelEnv(seed=3, opponent=lambda match: InputFrame(0), player=player)
+        env = DuelEnv(seed=3, opponent=lambda _match: InputFrame(0), player=player)
         match = env.match
         assert match is not None
         # Skip the countdown so inputs are accepted.
@@ -464,11 +471,10 @@ class RewardBalanceTestCase(unittest.TestCase):
         (forward+hp, action 5) must incur FAR_ATTACK_PENALTY on initiation,
         while the fireball action (16, mini_hadouken) must not.
         """
-        from street_fighter_ii.ai.actions import to_mask
-        from street_fighter_ii.ai.env import DuelEnv, FAR_ATTACK_PENALTY
+        from street_fighter_ii.ai.env import FAR_ATTACK_PENALTY, DuelEnv
 
         def total_for(action: int) -> float:
-            env = DuelEnv(seed=3, opponent=lambda match: InputFrame(0), player=0)
+            env = DuelEnv(seed=3, opponent=lambda _match: InputFrame(0), player=0)
             match = env.match
             assert match is not None
             for _ in range(400):

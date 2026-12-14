@@ -182,7 +182,9 @@ class MiniFireballTests(MatchTestCase):
         match = self.make_match()
         self.skip_countdown(match)
         match.step(press(Button.FIREBALL), NEUTRAL)
-        self.assertEqual(match.fighters[0].move.id, "mini_hadouken")
+        move = match.fighters[0].move
+        assert move is not None
+        self.assertEqual(move.id, "mini_hadouken")
 
         spec = self.characters["ryu"].move("mini_hadouken").projectile
         assert spec is not None
@@ -203,7 +205,9 @@ class MiniFireballTests(MatchTestCase):
         match = self.make_match()
         self.skip_countdown(match)
         self.qcf_kick(match)
-        self.assertEqual(match.fighters[0].move.id, "hadouken")
+        move = match.fighters[0].move
+        assert move is not None
+        self.assertEqual(move.id, "hadouken")
 
     def test_ccd_catches_a_fireball_that_jumps_over_the_body(self) -> None:
         match = self.make_match()

@@ -16,7 +16,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 class Command(Protocol):
-    priority: int
+    @property
+    def priority(self) -> int: ...
 
     def execute(self, fighter: Fighter) -> bool:
         """Apply the intent; return False when the fighter refused it."""

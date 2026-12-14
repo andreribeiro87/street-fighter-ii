@@ -10,12 +10,35 @@ from __future__ import annotations
 
 import socket
 import struct
+from typing import Protocol
 
 from street_fighter_ii.game.rules import MAX_PACKET_BYTES
 
 
 class TransportError(RuntimeError):
     pass
+
+
+class Transport(Protocol):
+    """What the network code needs from a transport.
+
+    ``MulticastTransport`` is the real one; tests inject an in-memory
+    stand-in with the same shape.
+    """
+
+    group: str
+    port: int
+
+    @property
+    def is_open(self) -> bool: ...
+
+    def open(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def send(self, data: bytes) -> None: ...
+
+    def receive(self, limit: int = 32) -> list[bytes]: ...
 
 
 class MulticastTransport:

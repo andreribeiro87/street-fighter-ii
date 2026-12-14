@@ -185,7 +185,9 @@ class MatchRenderer:
                 self._message(text, 96, 16, YELLOW)
         elif match.phase is Phase.ROUND_OVER:
             winner = match.round_winner
-            lines = [("K.O." if winner >= 0 else "DRAW", 16, RED)]
+            lines: list[tuple[str, int, tuple[int, int, int]]] = [
+                ("K.O." if winner >= 0 else "DRAW", 16, RED)
+            ]
             if winner >= 0:
                 lines.append(
                     (f"{match.fighters[winner].name.upper()} WINS THE ROUND", 8, WHITE)

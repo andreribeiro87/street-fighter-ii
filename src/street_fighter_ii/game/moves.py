@@ -9,6 +9,7 @@ differences are small numeric overrides.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from typing import TypedDict, Unpack
 
 from street_fighter_ii.collision.geometry import Point
 from street_fighter_ii.core.input import Button
@@ -93,6 +94,22 @@ def _crouch_torso() -> tuple[LocalShape, ...]:
     )
 
 
+class _MoveExtras(TypedDict, total=False):
+    """Optional :class:`Move` overrides accepted by :func:`_normal`."""
+
+    hitstop: int
+    pushback: int
+    launch_y: int
+    knockdown: bool
+    unblockable: bool
+    travel_x: int
+    chip: int
+    projectile: ProjectileSpec | None
+    cancel_into: tuple[str, ...]
+    priority: int
+    strength: str
+
+
 def _normal(
     move_id: str,
     stance: str,
@@ -104,7 +121,7 @@ def _normal(
     hitstun: int,
     blockstun: int,
     hitbox: LocalShape,
-    **kwargs: object,
+    **kwargs: Unpack[_MoveExtras],
 ) -> Move:
     return Move(
         id=move_id,

@@ -8,6 +8,7 @@ snapshots.  They catch wiring mistakes that unit tests of individual modules mis
 from __future__ import annotations
 
 import unittest
+from typing import Any, cast
 
 from street_fighter_ii.controllers.base import KeyboardState
 from street_fighter_ii.controllers.cpu import CpuController
@@ -284,26 +285,30 @@ class NetworkInputTests(AppHarness):
             self.client_scene.tick()
 
     def test_scene_shares_the_drivers_keyboard(self) -> None:
-        self.assertIs(self.host_scene.keyboard, self.host_scene.driver.keyboard)
-        self.assertIs(self.client_scene.keyboard, self.client_scene.driver.keyboard)
+        host_driver = self.host_scene.driver
+        client_driver = self.client_scene.driver
+        assert isinstance(host_driver, NetworkDriver)
+        assert isinstance(client_driver, NetworkDriver)
+        self.assertIs(self.host_scene.keyboard, host_driver.keyboard)
+        self.assertIs(self.client_scene.keyboard, client_driver.keyboard)
 
     def test_host_reads_player_one_keys(self) -> None:
-        self.assertEqual(self.host_scene.driver.player, 0)
+        driver = self.host_scene.driver
+        assert isinstance(driver, NetworkDriver)
+        self.assertEqual(driver.player, 0)
         self.host_scene.handle_event(InputEvent("key_down", "d"))
         self.assertEqual(
-            self.host_scene.driver.controller.choose_input.__self__.keyboard.mask_for(
-                0
-            ),
+            driver.controller.choose_input.__self__.keyboard.mask_for(0),
             int(Button.RIGHT),
         )
 
     def test_client_reads_player_two_keys(self) -> None:
-        self.assertEqual(self.client_scene.driver.player, 1)
+        driver = self.client_scene.driver
+        assert isinstance(driver, NetworkDriver)
+        self.assertEqual(driver.player, 1)
         self.client_scene.handle_event(InputEvent("key_down", "left"))
         self.assertEqual(
-            self.client_scene.driver.controller.choose_input.__self__.keyboard.mask_for(
-                1
-            ),
+            driver.controller.choose_input.__self__.keyboard.mask_for(1),
             int(Button.LEFT),
         )
 
@@ -506,7 +511,7 @@ class TitleSceneModeTestCase(unittest.TestCase):
 
         self.app = FakeApp()
         self.scene = TitleScene.__new__(TitleScene)
-        self.scene.app = self.app
+        self.scene.app = cast("App", self.app)
         # ``__new__`` skips ``__init__``, so the real menu list has to be
         # supplied here.  Tests look entries up by name, never by index.
         self.scene.options = [
@@ -523,12 +528,14 @@ class TitleSceneModeTestCase(unittest.TestCase):
         import street_fighter_ii.game.app as app_module
 
         self._original = app_module.CharacterSelectScene
-        app_module.CharacterSelectScene = lambda _app: "character-select"
+        app_module.CharacterSelectScene = cast(
+            "Any", lambda _app: "character-select"
+        )
 
     def tearDown(self) -> None:
         import street_fighter_ii.game.app as app_module
 
-        app_module.CharacterSelectScene = self._original
+        app_module.CharacterSelectScene = cast("Any", self._original)
 
     def test_ai_entry_selects_the_learned_policy(self) -> None:
         self.config.mode = "model"

@@ -84,7 +84,9 @@ class FrameGrabber:
         """
         pygame = self._pygame
         self.renderer.render(match)
+        assert self.engine is not None
         buffer = self.engine._buffer
+        assert buffer is not None
         small = pygame.transform.smoothscale(buffer, (WIDTH, HEIGHT))
         raw = pygame.image.tobytes(small, "RGB")
         return np.frombuffer(raw, dtype=np.uint8)

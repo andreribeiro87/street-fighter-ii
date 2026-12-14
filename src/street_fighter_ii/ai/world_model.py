@@ -95,6 +95,10 @@ class SIGReg(nn.Module):
     spread out instead of collapsing to a constant.
     """
 
+    t: Tensor
+    phi: Tensor
+    weights: Tensor
+
     def __init__(self, t_max: float = 3.0, n_points: int = 17, n_slices: int = 256):
         super().__init__()
         t = torch.linspace(0.0, t_max, n_points)

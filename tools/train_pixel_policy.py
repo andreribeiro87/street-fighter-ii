@@ -27,8 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import numpy as np
 import torch
 
-from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
 from street_fighter_ii.ai.actions import ACTION_REPEAT
+from street_fighter_ii.ai.pixel_policy import PixelPolicyConfig, PixelPolicyWithState
 from street_fighter_ii.ai.pixel_rollout import collect_parallel, make_pool, make_tasks
 from street_fighter_ii.ai.pixels import CHANNELS, FRAME_SIZE, HEIGHT, STACK, WIDTH
 from street_fighter_ii.ai.ppo import generalized_advantages, ppo_losses
@@ -133,7 +133,6 @@ def make_update(
     advantages,
     returns,
     config,
-    device,
     aux_weight,
 ):
     """Bind one iteration's tensors into a minibatch update.
@@ -289,7 +288,6 @@ def main() -> int:
                 advantages,
                 returns,
                 config,
-                device,
                 args.aux_weight,
             ),
             device,

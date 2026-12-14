@@ -9,22 +9,22 @@ counter from a previous attempt.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Protocol, TypeVar
+from typing import Generic, Protocol, TypeVar
 
-OwnerT = TypeVar("OwnerT")
+OwnerT = TypeVar("OwnerT", contravariant=True)
 
 
 class State(Protocol[OwnerT]):
     name: str
 
-    def enter(self, owner: OwnerT) -> None: ...
+    def enter(self, owner: OwnerT, /) -> None: ...
 
-    def update(self, owner: OwnerT) -> str | None: ...
+    def update(self, owner: OwnerT, /) -> str | None: ...
 
-    def exit(self, owner: OwnerT) -> None: ...
+    def exit(self, owner: OwnerT, /) -> None: ...
 
 
-class StateMachine:
+class StateMachine(Generic[OwnerT]):
     """Explicit transition table; unknown states fail loudly."""
 
     def __init__(

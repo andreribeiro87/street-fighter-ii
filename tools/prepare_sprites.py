@@ -33,6 +33,10 @@ ROOT = Path(__file__).resolve().parent.parent
 TOLERANCE = 14
 
 
+def _rgb(colour: pygame.Color) -> tuple[int, int, int]:
+    return (colour[0], colour[1], colour[2])
+
+
 def _close(
     first: tuple[int, int, int], second: tuple[int, int, int], tolerance: int
 ) -> bool:
@@ -47,11 +51,11 @@ def background_colours(crop: pygame.Surface) -> list[tuple[int, int, int]]:
     width, height = crop.get_size()
     border: Counter[tuple[int, int, int]] = Counter()
     for x in range(width):
-        border[crop.get_at((x, 0))[:3]] += 1
-        border[crop.get_at((x, height - 1))[:3]] += 1
+        border[_rgb(crop.get_at((x, 0)))] += 1
+        border[_rgb(crop.get_at((x, height - 1)))] += 1
     for y in range(height):
-        border[crop.get_at((0, y))[:3]] += 1
-        border[crop.get_at((width - 1, y))[:3]] += 1
+        border[_rgb(crop.get_at((0, y)))] += 1
+        border[_rgb(crop.get_at((width - 1, y)))] += 1
     total = sum(border.values())
     return [colour for colour, count in border.items() if count >= total * 0.08]
 
@@ -73,7 +77,7 @@ def key_cell(
         index = y * width + x
         if background[index]:
             return
-        colour = crop.get_at((x, y))[:3]
+        colour = _rgb(crop.get_at((x, y)))
         if not any(_close(colour, candidate, tolerance) for candidate in candidates):
             return
         background[index] = 1
@@ -132,14 +136,15 @@ def process(key: str, animations_payload: dict) -> None:
     for band in frames_payload["bands"]:
         for frame in band["frames"]:
             rect = pygame.Rect(*frame["rect"])
-            if tuple(rect) in processed:
+            rect_key = (rect.x, rect.y, rect.width, rect.height)
+            if rect_key in processed:
                 continue
             cleaned = key_cell(source, rect)
             output.blit(cleaned, rect.topleft)
             tight = tight_rect(cleaned)
             if tight.width <= 0 or tight.height <= 0:
                 continue
-            processed[tuple(rect)] = (
+            processed[rect_key] = (
                 (rect.x + tight.x, rect.y + tight.y, tight.width, tight.height),
                 (tight.centerx, tight.bottom),
             )

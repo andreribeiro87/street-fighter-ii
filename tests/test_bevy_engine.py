@@ -8,6 +8,7 @@ regression would be silent: the logical-key table the game relies on, and the
 from __future__ import annotations
 
 import unittest
+from typing import Any, cast
 
 from pybevy.input import KeyCode
 
@@ -55,7 +56,7 @@ class BevyKeyMapTests(unittest.TestCase):
                 return [KeyCode.Enter]
 
         engine = BevyEngine()
-        engine.collect_input(FakeKeys())  # type: ignore[arg-type]
+        engine.collect_input(cast("Any", FakeKeys()))
         self.assertEqual(
             [(event.kind, event.key) for event in engine.poll_events()],
             [

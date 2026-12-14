@@ -17,6 +17,7 @@ from street_fighter_ii.game.match import Match, MatchSnapshot, ProjectileSnapsho
 from street_fighter_ii.game.rules import INPUT_LOOKAHEAD_TICKS
 from street_fighter_ii.network import protocol
 from street_fighter_ii.network.discovery import DiscoveryService
+from street_fighter_ii.network.lobby import NetworkDriver
 from street_fighter_ii.network.session import ClientSession, HostSession
 
 
@@ -25,6 +26,7 @@ class InMemoryTransport:
 
     def __init__(self, broker: Broker, port: int = 42042) -> None:
         self.broker = broker
+        self.group = "239.255.0.1"
         self.port = port
         self.opened = False
         self.outbox: list[bytes] = []
@@ -429,7 +431,7 @@ class LobbyHandshakeTests(unittest.TestCase):
         pygame.display.set_mode((1, 1))
 
         from street_fighter_ii.engine.headless import HeadlessEngine
-        from street_fighter_ii.game.app import App, AppConfig
+        from street_fighter_ii.game.app import App, AppConfig, FightScene
         from street_fighter_ii.game.assets import AssetCatalogue
         from street_fighter_ii.game.rules import LOGICAL_HEIGHT, LOGICAL_WIDTH
 
@@ -460,16 +462,22 @@ class LobbyHandshakeTests(unittest.TestCase):
         client_lobby.index = 0
         client_lobby._join_selected()
         client_scene = app._pending_scene
-        assert client_scene is not None
-        client = client_scene.driver.client
+        assert isinstance(client_scene, FightScene)
+        client_driver = client_scene.driver
+        assert isinstance(client_driver, NetworkDriver)
+        client = client_driver.client
+        assert client is not None
 
         for packet in host_transport.receive():
             message = protocol.decode(packet)
             if isinstance(message, protocol.Join):
                 host_lobby._accept_join(message)
         host_scene = app._pending_scene
-        assert host_scene is not None
-        host = host_scene.driver.host
+        assert isinstance(host_scene, FightScene)
+        host_driver = host_scene.driver
+        assert isinstance(host_driver, NetworkDriver)
+        host = host_driver.host
+        assert host is not None
 
         self.assertEqual(host.session_id, client.session_id)
 
@@ -499,7 +507,7 @@ class WireFormatTests(unittest.TestCase):
         snapshot = self._snapshot()
         wire = protocol.encode(protocol.Snapshot(tick=snapshot.tick, state=snapshot))
         decoded = protocol.decode(wire)
-        self.assertIsInstance(decoded, protocol.Snapshot)
+        assert isinstance(decoded, protocol.Snapshot)
         self.assertIsInstance(decoded.state, MatchSnapshot)
         self.assertEqual(decoded.state, snapshot)
 
@@ -612,7 +620,9 @@ class TickValidationTests(unittest.TestCase):
             protocol.Snapshot(session="s", sender="h", tick=older.tick, state=older)
         )
         self.client.poll()
-        self.assertEqual(self.client.last_snapshot.tick, newer.tick)
+        last = self.client.last_snapshot
+        assert last is not None
+        self.assertEqual(last.tick, newer.tick)
         self.assertEqual(self.client.stale_snapshots, 1)
 
     def test_duplicate_snapshot_is_not_restored_twice(self) -> None:

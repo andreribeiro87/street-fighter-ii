@@ -85,7 +85,8 @@ def observe(match: Match, index: int) -> Observation:
 class MatchDriver(Protocol):
     """Something that advances a match: local controllers or a network session."""
 
-    simulates: bool
+    @property
+    def simulates(self) -> bool: ...
 
     def advance(self, match: Match) -> None: ...
 

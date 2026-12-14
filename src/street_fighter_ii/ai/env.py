@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Generic, Protocol, TypedDict, TypeVar, cast
 
-from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_frame, to_mask
+from street_fighter_ii.ai.actions import ACTION_REPEAT, mirror_mask, to_mask
 from street_fighter_ii.ai.observation import STACK, encode, stack
-from street_fighter_ii.core.input import Button, InputFrame, sanitize_mask
+from street_fighter_ii.core.input import InputFrame, sanitize_mask
 from street_fighter_ii.game.data import load_characters
 from street_fighter_ii.game.match import Match, Phase
+
+#: What the learner observes: the state vector or a rendered frame stack.
+ObsT = TypeVar("ObsT", covariant=True)
 
 #: Legal raw masks, for the random opponent and for exploration.
 LEGAL_MASKS: tuple[int, ...] = tuple(
@@ -115,7 +118,7 @@ _check_time_budget()
 
 
 @dataclass(slots=True)
-class Step:
+class Step(Generic[ObsT]):
     """One transition.
 
     ``observation`` is whatever the :class:`ObservationSource` produced -- the
@@ -123,7 +126,7 @@ class Step:
     kept alongside it as an auxiliary training target, never as an input.
     """
 
-    observation: object
+    observation: ObsT
     reward: float
     done: bool
     won: bool
@@ -134,7 +137,7 @@ class Step:
     tick_states: tuple = ()
 
 
-class ObservationSource(Protocol):
+class ObservationSource(Protocol[ObsT]):
     """What the learner sees, and how it is built.
 
     Splitting this out is what lets one environment serve both policies: the
@@ -152,7 +155,7 @@ class ObservationSource(Protocol):
         """Record the frame ``match`` now shows."""
         ...
 
-    def current(self) -> object:
+    def current(self) -> ObsT:
         """The stacked observation, without changing the history."""
         ...
 
@@ -175,7 +178,7 @@ class StateSource:
         return stack(self.history)
 
 
-class DuelEnv:
+class DuelEnv(Generic[ObsT]):
     """Player 0 is the learner; player 1 is an opponent policy.
 
     The opponent is a callable ``(observation) -> InputFrame``.  During
@@ -188,7 +191,7 @@ class DuelEnv:
         seed: int = 0,
         opponent=None,
         player: int = 0,
-        source: ObservationSource | None = None,
+        source: ObservationSource[ObsT] | None = None,
     ) -> None:
         self.characters = load_characters()
         self.seed = seed
@@ -201,7 +204,11 @@ class DuelEnv:
         self.player = player
         #: How the learner's observation is built.  Defaults to the state
         #: vector; pass a ``PixelSource`` to play from rendered frames.
-        self.source: ObservationSource = source or StateSource(player)
+        self.source: ObservationSource[ObsT] = (
+            source
+            if source is not None
+            else cast("ObservationSource[ObsT]", StateSource(player))
+        )
         self.match: Match | None = None
         self.ticks = 0
         self._previous_health = (0, 0)
@@ -212,7 +219,7 @@ class DuelEnv:
         self.reset()
 
     # -- lifecycle -----------------------------------------------------------
-    def reset(self, seed: int | None = None) -> list[float]:
+    def reset(self, seed: int | None = None) -> ObsT:
         if seed is not None:
             self.seed = seed
             self.random = random.Random(seed)
@@ -231,12 +238,12 @@ class DuelEnv:
         self._move_dealt = 0
         return self.source.current()
 
-    def observe(self):
+    def observe(self) -> ObsT:
         """The current stacked observation."""
         return self.source.current()
 
     # -- stepping ------------------------------------------------------------
-    def step(self, action: int) -> Step:
+    def step(self, action: int) -> Step[ObsT]:
         """Apply a coarse action for ``ACTION_REPEAT`` ticks, reward summed.
 
         One policy decision spans several simulation ticks, like a human
@@ -378,6 +385,15 @@ class DuelEnv:
         return reward, done, won
 
 
+class _BotState(TypedDict):
+    """Mood of a scripted opponent between ticks."""
+
+    cool: int
+    seq: list[int]
+    held: int
+    mask: int
+
+
 def scripted_opponent(kind: str = "aggr", seed: int = 0, player: int = 1):
     """The scripted baselines, as opponent callables.
 
@@ -402,7 +418,7 @@ def scripted_opponent(kind: str = "aggr", seed: int = 0, player: int = 1):
     * ``burst``   -- random inputs held for several ticks, like a human.
     """
     rng = random.Random(seed)
-    state = {"cool": 0, "seq": [], "held": 0, "mask": 0}
+    state: _BotState = {"cool": 0, "seq": [], "held": 0, "mask": 0}
 
     def policy(match: Match) -> InputFrame:
         # ``player`` says which side this bot drives.  It used to be hardcoded

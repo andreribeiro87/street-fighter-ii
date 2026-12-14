@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from multiprocessing import Pool
+from multiprocessing.pool import Pool
 
 import torch
 
@@ -59,10 +59,13 @@ def _make_opponent(kind: str, seed: int, player: int = 1):
     """Opponent callable for one episode."""
     if kind == "self":
         policy = _WORKER_POLICY
+        assert policy is not None
         history: list[list[float]] = []
-        held: dict = {"frame": None, "left": 0}
+        held_frame: InputFrame | None = None
+        held_left = 0
 
         def opponent(match):
+            nonlocal held_frame, held_left
             # Same semantics as the learner: encode from this seat (the old
             # code always encoded player 0's view), mirror the mask back to
             # absolute bits, and hold each decision ACTION_REPEAT ticks.
@@ -70,18 +73,18 @@ def _make_opponent(kind: str, seed: int, player: int = 1):
             if len(history) > STACK:
                 del history[0]
             if match.phase.value != "fighting":
-                held["frame"] = None
-                held["left"] = 0
+                held_frame = None
+                held_left = 0
                 return InputFrame(0)
-            if held["frame"] is not None and held["left"] > 0:
-                held["left"] -= 1
-                return held["frame"]
+            if held_frame is not None and held_left > 0:
+                held_left -= 1
+                return held_frame
             action = policy.act(stack(history), greedy=True)
             frame = to_frame(action)
             if player == 1:
                 frame = InputFrame(mirror_mask(frame.mask))
-            held["frame"] = frame
-            held["left"] = ACTION_REPEAT - 1
+            held_frame = frame
+            held_left = ACTION_REPEAT - 1
             return frame
 
         return opponent
@@ -103,10 +106,12 @@ def play_episode(task: tuple[str, int, int, int]) -> EpisodeResult:
 
     done = False
     won = False
+    policy = _WORKER_POLICY
+    assert policy is not None
     while not done:
         with torch.no_grad():
             tensor = torch.tensor(observation, dtype=torch.float32).unsqueeze(0)
-            logits, _ = _WORKER_POLICY(tensor)
+            logits, _ = policy(tensor)
             distribution = torch.distributions.Categorical(logits=logits)
             action = distribution.sample()
             log_prob = distribution.log_prob(action)
@@ -146,7 +151,7 @@ def make_pool(workers: int, policy: Policy) -> Pool:
 
 def collect_parallel(
     pool: Pool,
-    tasks: list[tuple[str, int, int]],
+    tasks: list[tuple[str, int, int, int]],
 ) -> list[EpisodeResult]:
     """Play the tasks on the pool."""
     return pool.map(play_episode, tasks, chunksize=1)
@@ -157,7 +162,7 @@ def make_tasks(
     mix: list[tuple[str, float]],
     seed0: int,
     rng: random.Random,
-) -> list[tuple[str, int, int]]:
+) -> list[tuple[str, int, int, int]]:
     """Build the episode list from the opponent mix."""
     kinds: list[str] = []
     for kind, share in mix:

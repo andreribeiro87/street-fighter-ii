@@ -99,7 +99,7 @@ class Fighter:
         self.motion = Motion(x=to_units(x_pixels))
         self.health = Health.full(MAX_HEALTH)
         self.anim = AnimationPlayer(character.animation("idle"))
-        self.fsm = StateMachine(
+        self.fsm = StateMachine[Fighter](
             states.build_states(),
             "grounded",
             transitions=states.TRANSITIONS,
@@ -372,12 +372,12 @@ class Fighter:
     def set_timer(self, ticks: int) -> None:
         self.state_timer = max(0, ticks)
 
-    def emit(self, kind: str, **data: object) -> None:
+    def emit(self, kind: str, value: int = 0, **data: object) -> None:
         self.bus.publish(
             MatchEvent(
                 kind=kind,
                 actor=self.index,
-                value=int(data.pop("value", 0)),
+                value=value,
                 data=dict(data),
             )
         )

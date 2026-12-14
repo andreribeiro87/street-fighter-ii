@@ -45,6 +45,7 @@ def main() -> None:
     app = App(engine, assets, AppConfig())
     app.set_scene(TitleScene(app))
     app._apply_pending()
+    assert app.scene is not None
     app.scene.render()
     engine.capture_frame(str(output / "title.png"))
 
